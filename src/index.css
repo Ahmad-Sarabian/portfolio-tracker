@@ -1,0 +1,142 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: light;
+    --sat: env(safe-area-inset-top, 0px);
+    --sab: env(safe-area-inset-bottom, 0px);
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    @apply bg-paper text-ink-900 font-sans antialiased;
+    font-size: 14.5px;
+    line-height: 1.7;
+    min-height: 100vh;
+    background-image:
+      radial-gradient(circle at 12% -10%, rgba(210, 159, 67, 0.13), transparent 42%),
+      radial-gradient(circle at 100% 0%, rgba(13, 122, 95, 0.08), transparent 36%),
+      radial-gradient(rgba(22, 36, 44, 0.055) 1px, transparent 1px);
+    background-size: auto, auto, 22px 22px;
+    background-attachment: fixed;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(22, 36, 44, 0.25) transparent;
+  }
+
+  ::selection {
+    background: rgba(210, 159, 67, 0.35);
+  }
+
+  input[type='number']::-webkit-inner-spin-button,
+  input[type='number']::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  :focus-visible {
+    outline: 2px solid rgba(210, 159, 67, 0.85);
+    outline-offset: 2px;
+  }
+
+  button,
+  [role='button'] {
+    touch-action: manipulation;
+  }
+}
+
+@layer components {
+  .num {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: 'tnum';
+    letter-spacing: 0;
+  }
+
+  .card {
+    @apply rounded-2xl border border-paper-line bg-white/80 shadow-card backdrop-blur-[2px];
+  }
+
+  .card-strong {
+    @apply rounded-2xl border border-ink-800 bg-ink-900 text-paper shadow-lift;
+  }
+
+  .field-label {
+    @apply mb-1.5 block text-[13px] font-medium text-ink-600;
+  }
+
+  .input-base {
+    @apply w-full rounded-xl border border-paper-line bg-white px-3.5 py-2.5 text-[15px] text-ink-900 placeholder:text-ink-300 transition-colors focus:border-brass-400 focus:outline-none focus:ring-2 focus:ring-brass-200 disabled:opacity-60;
+  }
+
+  .glass-line {
+    background: linear-gradient(90deg, transparent, rgba(210, 159, 67, 0.55), transparent);
+    height: 1px;
+  }
+
+  .ink-pattern {
+    background-image:
+      radial-gradient(circle at 85% 10%, rgba(210, 159, 67, 0.22), transparent 45%),
+      radial-gradient(circle at 8% 100%, rgba(31, 162, 126, 0.20), transparent 50%),
+      linear-gradient(160deg, #102f39 0%, #0b2029 55%, #081a21 100%);
+  }
+
+  .safe-bottom {
+    padding-bottom: calc(0.75rem + var(--sab));
+  }
+}
+
+@layer utilities {
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .text-balance {
+    text-wrap: balance;
+  }
+}
+
+/* انیمیشن ورود شیت پایین صفحه در موبایل */
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+.animate-sheet {
+  animation: sheet-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* انیمیشن ورود کشوی جزئیات دارایی از سمت چپ */
+@keyframes drawer-in {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+.animate-slide-in {
+  animation: drawer-in 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}
