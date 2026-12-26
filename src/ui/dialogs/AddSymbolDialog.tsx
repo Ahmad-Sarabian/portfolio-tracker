@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useToast } from '@/state/toast';
 import { addSymbolToApp } from '@/services/marketData/marketService';
 import type { Asset } from '@/core/types';
+import { isComparableAsset } from '@/core/types';
 import { Modal } from '../components/primitives';
 import { SymbolSearchInline } from '../components/SymbolSearchInline';
 import type { TsetmcSearchItem } from '@/services/marketData/tsetmc';
@@ -22,9 +23,16 @@ export function AddSymbolDialog({
   const toast = useToast();
   const existing = useMemo(() => {
     const m = new Map<string, 'portfolio' | 'benchmark'>();
-    for (const a of assets) m.set(a.instrumentId, a.inPortfolio ? 'portfolio' : 'benchmark');
+    for (const a of assets) {
+      if (mode === 'benchmark') {
+        // نماد داخل پرتفوی که هنوز به مقایسه افزوده نشده «portfolio» است تا دکمهٔ افزودن به مقایسه داشته باشد.
+        m.set(a.instrumentId, isComparableAsset(a) ? 'benchmark' : 'portfolio');
+      } else {
+        m.set(a.instrumentId, a.inPortfolio ? 'portfolio' : 'benchmark');
+      }
+    }
     return m;
-  }, [assets]);
+  }, [assets, mode]);
 
   const handlePick = async (item: TsetmcSearchItem) => {
     const res = await addSymbolToApp(
@@ -57,8 +65,8 @@ export function AddSymbolDialog({
       title={mode === 'portfolio' ? 'افزودن نماد به پرتفوی' : 'افزودن نماد مقایسه'}
       subtitle={
         mode === 'portfolio'
-          ? 'نماد سهام یا صندوق سرمایه‌گذاری را جست‌وجو کنید؛ قیمت پایانی و تاریخچهٔ آن از TSETMC دریافت و ذخیره می‌شود.'
-          : 'برای مقایسهٔ بازده پرتفوی با نمادهای بورسی، نماد را جست‌وجو و اضافه کنید. سری قیمت تعدیل‌شده دریافت می‌شود.'
+          ? 'نماد سهام، صندوق سرمایه‌گذاری یا صندوق کالایی (طلا و نقره) را جست‌وجو کنید؛ قیمت پایانی و تاریخچهٔ آن از TSETMC دریافت و ذخیره می‌شود.'
+          : 'برای مقایسهٔ بازده پرتفوی با نمادهای بورسی، نماد را جست‌وجو و اضافه کنید. نمادهایی که در پرتفوی شما هستند نیز قابل انتخاب‌اند و سری قیمت تعدیل‌شدهٔ آن‌ها دریافت می‌شود.'
       }
     >
       <SymbolSearchInline
@@ -67,6 +75,7 @@ export function AddSymbolDialog({
         pickLabel={mode === 'portfolio' ? 'افزودن به پرتفوی' : 'افزودن به مقایسه'}
         existingInstrumentIds={existing}
         existingLabel={(s) => (s === 'portfolio' ? 'در پرتفوی' : 'در فهرست مقایسه')}
+        pickableExistingStates={mode === 'benchmark' ? ['portfolio'] : ['benchmark']}
       />
     </Modal>
   );

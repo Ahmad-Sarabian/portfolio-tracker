@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { AlertTriangle, BarChart3, CalendarRange, Gauge, Info, LineChart, PieChart as PieIcon, Plus, RefreshCw, RotateCcw, Table2, Trash2, TrendingUp } from 'lucide-react';
 import { db } from '@/db/db';
-import { recomputeHistory, deleteAssetIfUnused } from '@/db/repositories';
+import { recomputeHistory, deleteAssetIfUnused, removeAssetFromComparison } from '@/db/repositories';
 import { useToast } from '@/state/toast';
 import { useMarketRefresh } from '@/state/refresh';
 import type { PortfolioModel } from '@/state/usePortfolioModel';
@@ -22,6 +22,7 @@ import {
 } from '@/core/financial/performance';
 import { displayUnitLabel, formatJalaliLong, formatJalaliNumeric, formatMoney, formatPercent, formatQuantity } from '@/core/formatting';
 import type { IndexData, MarketData, PriceAdjustment } from '@/core/types';
+import { isComparableAsset } from '@/core/types';
 import { AllocationDonut, ComparisonChart, PnlChart, PortfolioValueChart, type AllocationItem, type ComparisonSeries } from '../charts/charts';
 import { ALLOCATION_PALETTE, CHART_COLORS, COMPARISON_SYMBOL_COLORS } from '../charts/palette';
 import { Badge, Button, Card, ConfirmDialog, EmptyState, InfoHint, Notice, SectionHeader, SegmentedControl } from '../components/primitives';
@@ -50,7 +51,8 @@ export function PerformancePage({ model }: { model: PortfolioModel }) {
   const anchorDate = rangeStart ?? firstSnap?.date ?? null;
   const fromLoad = anchorDate ? addDaysISO(anchorDate, -40) : null;
 
-  const benchmarks = useMemo(() => model.assets.filter((a) => !a.inPortfolio), [model.assets]);
+  // نمادهای فقط-مقایسه و نمادهای داخل پرتفوی که کاربر آن‌ها را به فهرست مقایسه هم افزوده است
+  const benchmarks = useMemo(() => model.assets.filter((a) => isComparableAsset(a)), [model.assets]);
   const benchmarkIds = useMemo(() => {
     if (selectedBenchmarks === null) return benchmarks.map((b) => b.id);
     return selectedBenchmarks.filter((id) => benchmarks.some((b) => b.id === id));
@@ -173,12 +175,16 @@ export function PerformancePage({ model }: { model: PortfolioModel }) {
     }
   };
 
+  const removingBenchmarkAsset = removingBenchmark ? (model.assets.find((a) => a.id === removingBenchmark) ?? null) : null;
+
   const handleRemoveBenchmark = async () => {
     if (!removingBenchmark) return;
-    const res = await deleteAssetIfUnused(removingBenchmark);
+    const isPortfolioAsset = removingBenchmarkAsset?.inPortfolio === true;
+    // نماد داخل پرتفوی فقط از فهرست مقایسه کنار می‌رود؛ نمادهای فقط-مقایسه مثل قبل حذف می‌شوند.
+    const res = isPortfolioAsset ? await removeAssetFromComparison(removingBenchmark) : await deleteAssetIfUnused(removingBenchmark);
     if (!res.ok) toast.error(res.errors[0] ?? 'حذف نماد مقایسه ناموفق بود.');
     else {
-      toast.success('نماد از فهرست مقایسه حذف شد.');
+      toast.success(isPortfolioAsset ? 'نماد از فهرست مقایسه حذف شد و در پرتفوی شما باقی می‌ماند.' : 'نماد از فهرست مقایسه حذف شد.');
       setSelectedBenchmarks((prev) => (prev ? prev.filter((x) => x !== removingBenchmark) : prev));
     }
     setRemovingBenchmark(null);
@@ -485,12 +491,22 @@ export function PerformancePage({ model }: { model: PortfolioModel }) {
         </>
       )}
 
-      <AddSymbolDialog open={benchmarkDialog} onClose={() => setBenchmarkDialog(false)} mode="benchmark" assets={model.assets} onAdded={(a) => setSelectedBenchmarks((prev) => [...(prev ?? benchmarks.map((b) => b.id)), a.id])} />
+      <AddSymbolDialog
+        open={benchmarkDialog}
+        onClose={() => setBenchmarkDialog(false)}
+        mode="benchmark"
+        assets={model.assets}
+        onAdded={(a) => setSelectedBenchmarks((prev) => Array.from(new Set([...(prev ?? benchmarks.map((b) => b.id)), a.id])))}
+      />
       <ConfirmDialog
         open={!!removingBenchmark}
-        title="حذف نماد مقایسه"
-        message="این نماد از فهرست دارایی‌ها (بخش مقایسه) و داده‌های قیمت ذخیره‌شده‌اش حذف می‌شود. معاملات پرتفوی شما تغییری نمی‌کنند."
-        confirmLabel="حذف نماد مقایسه"
+        title="حذف نماد از مقایسه"
+        message={
+          removingBenchmarkAsset?.inPortfolio
+            ? 'این نماد فقط از فهرست مقایسهٔ عملکرد کنار گذاشته می‌شود؛ نماد، معاملات و قیمت‌های آن در پرتفوی شما باقی می‌مانند و بعداً هم می‌توانید دوباره آن را به مقایسه اضافه کنید.'
+            : 'این نماد از فهرست دارایی‌ها (بخش مقایسه) و داده‌های قیمت ذخیره‌شده‌اش حذف می‌شود. معاملات پرتفوی شما تغییری نمی‌کنند.'
+        }
+        confirmLabel={removingBenchmarkAsset?.inPortfolio ? 'حذف از مقایسه' : 'حذف نماد مقایسه'}
         tone="danger"
         onCancel={() => setRemovingBenchmark(null)}
         onConfirm={() => void handleRemoveBenchmark()}

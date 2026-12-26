@@ -74,6 +74,7 @@ const ASSET_COLS = [
   'sector',
   'createdAt',
   'updatedAt',
+  'inComparison',
 ];
 const TX_COLS = [
   'id',
@@ -170,6 +171,7 @@ export function buildExcelSheets(data: BackupData): SheetTable[] {
       a.sector,
       a.createdAt,
       a.updatedAt,
+      a.inComparison ? 'true' : 'false',
     ]),
   ];
   const transactions: Cell[][] = [
@@ -299,6 +301,8 @@ function recordsFromSheet(
   cols: string[],
   sheetLabel: string,
   errs: string[],
+  /** ستون‌هایی که نبودن‌شان در فایل‌های قدیمی‌تر خطا نیست و مقدارشان null در نظر گرفته می‌شود */
+  optionalCols: string[] = [],
 ): Array<Record<string, Cell>> {
   if (!Array.isArray(rows) || rows.length === 0) {
     errs.push(`شیت «${sheetLabel}» خالی است.`);
@@ -309,7 +313,7 @@ function recordsFromSheet(
   const missing: string[] = [];
   for (const c of cols) {
     const i = header.indexOf(c.toLowerCase());
-    if (i < 0) missing.push(c);
+    if (i < 0 && !optionalCols.includes(c)) missing.push(c);
     else idx[c] = i;
   }
   if (missing.length > 0) {
@@ -321,7 +325,7 @@ function recordsFromSheet(
     const row = rows[r] ?? [];
     if (row.every((c) => cellToString(c) === null)) continue;
     const rec: Record<string, Cell> = {};
-    for (const c of cols) rec[c] = cellToString(row[idx[c]]);
+    for (const c of cols) rec[c] = idx[c] >= 0 ? cellToString(row[idx[c]]) : null;
     rec.__row = String(r + 1);
     out.push(rec);
   }
@@ -396,7 +400,7 @@ export function parseExcelSheets(sheetRows: Record<string, unknown[][]>): Backup
   }
 
   const assets: Asset[] = [];
-  for (const r of recordsFromSheet(sheetRows['Assets'], ASSET_COLS, 'Assets', errs)) {
+  for (const r of recordsFromSheet(sheetRows['Assets'], ASSET_COLS, 'Assets', errs, ['inComparison'])) {
     const row = `Assets، سطر ${r.__row}`;
     const bad: string[] = [];
     if (!r.id) bad.push('id الزامی است');
@@ -410,6 +414,8 @@ export function parseExcelSheets(sheetRows: Record<string, unknown[][]>): Backup
     if (r.lastPriceDate !== null && !lastPriceDate) bad.push('lastPriceDate نامعتبر است');
     const inPortfolio = r.inPortfolio === null ? true : boolOrNull(r.inPortfolio);
     if (inPortfolio === null) bad.push('inPortfolio باید true یا false باشد');
+    const inComparison = r.inComparison === null ? false : boolOrNull(r.inComparison);
+    if (inComparison === null) bad.push('inComparison باید true یا false باشد');
     const createdAt = tsOrNull(r.createdAt);
     const updatedAt = tsOrNull(r.updatedAt);
     if (!createdAt) bad.push('createdAt نامعتبر است');
@@ -428,6 +434,7 @@ export function parseExcelSheets(sheetRows: Record<string, unknown[][]>): Backup
       lastPrice: r.lastPrice,
       lastPriceDate,
       inPortfolio: inPortfolio!,
+      inComparison: inComparison!,
       isin: r.isin,
       sector: r.sector,
       createdAt: createdAt!,

@@ -8,7 +8,7 @@ A privacy-first, offline-capable, Persian/RTL web app for tracking a personal po
 npm install
 npm run dev        # development server on http://127.0.0.1:5173
 npm run typecheck  # tsc --noEmit
-npm test           # vitest (57 tests: financial engine, snapshots, DB, backup/restore)
+npm test           # vitest (82 tests: financial engine, snapshots, DB, backup/restore, market search, formatting)
 npm run build      # typecheck + production build + PWA service worker into dist/
 npm run preview    # serve dist/ on http://127.0.0.1:4173
 ```
@@ -64,7 +64,18 @@ tests/                     vitest suites (financial engine, performance, Indexed
 | Daily price history | `/ClosingPrice/GetClosingPriceDailyList/{insCode}/0` |
 | TEDPIX & equal-weight index history | `/Index/GetIndexB2History/{code}` |
 | Market overview (last trading day) | `/MarketData/GetMarketOverview/1` |
-| Price adjustments (benchmark symbols) | `/ClosingPrice/GetPriceAdjustList/{insCode}` |
+| Price adjustments (comparable symbols) | `/ClosingPrice/GetPriceAdjustList/{insCode}` |
+
+Symbol search covers stocks, listed funds and **exchange-traded commodity funds (gold and silver)**. In TSETMC these funds come back with `flow=7` and the board «صندوق های کالایی» (the same `flow` also carries physical commodity-exchange items such as pistachio, corn, saffron and salaf certificates, which are filtered out). For queries containing «نقره» or «طلا» the search also adds matching commodity funds from the «کالای» listing, because some funds (e.g. نقران, نقراط, کهربا) do not carry those words in their name or symbol.
+
+### Performance comparison with portfolio symbols
+
+Performance comparison is not limited to index-level benchmarks. A symbol already in the portfolio can also be compared against the portfolio: in the «نماد مقایسه» dialog, a portfolio symbol shows the «در پرتفوی» badge **and** an «افزودن به مقایسه» button. Selecting it sets the optional flag `Asset.inComparison = true` (portfolio flag, transactions and prices stay untouched; `isComparableAsset(a)` = `!a.inPortfolio || a.inComparison === true`). From then on it appears as a chip in the comparison section, its adjusted closing prices are fetched (`GetPriceAdjustList`), and removing its chip only removes it from comparison (`removeAssetFromComparison`) instead of deleting the asset — only benchmark-only symbols are deleted. `inComparison` is an optional `Assets` column in the Excel backup, so Excel files created by older versions (without the column) still import; JSON backups carry it as-is.
+
+### Cash ledger & charts
+
+- `buildCashLedger(dataset)` replays the ledger in the same order used for the cash balance and returns every cash entry (manual and auto entries for buys, sells, CA dividends and capital-increase payments) with its **running cash balance after that entry**. The Cash page shows this balance under each ledger row.
+- `buildCashFlowSeries(rows)` groups cash inflows/outflows per day **excluding buy and sell entries** (deposits, withdrawals, initial balance, dividends and capital-increase payments are included). The Cash page renders this as a bar chart and the daily cash balance (from stored snapshots) as a separate area chart.
 
 Each stored price carries its date, source (`tsetmc | manual | file`) and receive timestamp. Freshness is classified against the last market trading day; stale prices are labelled «قیمت قدیمی» and never presented as current. Network failures keep the last valid data untouched.
 
@@ -84,6 +95,8 @@ Each stored price carries its date, source (`tsetmc | manual | file`) and receiv
 
 ## Tests
 
-- `tests/financial/ledger.test.ts` — single/multiple buys, partial/full sells, oversell rejection, commissions, realized/unrealized P&L, total value, deposits/withdrawals, cash dividends, capital increase/bonus/split/symbol change, editing/deleting past transactions, validation, unpriced and stale prices, historical carry-forward.
+- `tests/financial/ledger.test.ts` — single/multiple buys, partial/full sells, oversell rejection, commissions, realized/unrealized P&L, total value, deposits/withdrawals, cash dividends, capital increase/bonus/split/symbol change, editing/deleting past transactions, validation, unpriced and stale prices, historical carry-forward, running cash balance per entry and the cash inflow/outflow series.
 - `tests/financial/performance.test.ts` — TWR (with external flows), XIRR (incl. Excel-documented example and invalid statuses), base-100 normalization, adjusted-close series, snapshot builder (holiday omission, recompute on past edits, partial flags, accounting identity).
-- `tests/db.test.ts` — Dexie repositories with fake-indexeddb: mutation cycles, derived cash, snapshot recompute, freshness, Excel/JSON round trips, invalid imports leave the DB unchanged, atomic replace idempotence.
+- `tests/market.test.ts` — TSETMC search classification: gold/silver commodity funds (`flow=7`, board «صندوق های کالایی») accepted, commodity-exchange items and derivatives rejected, augmented silver/gold search results, graceful fallback when the supplementary lookup fails.
+- `tests/formatting.test.ts` — Persian digits, Rial/Toman display conversion, single sign for negative money/percent values.
+- `tests/db.test.ts` — Dexie repositories with fake-indexeddb: mutation cycles, derived cash, snapshot recompute, freshness, Excel/JSON round trips, invalid imports leave the DB unchanged, atomic replace idempotence, adding/removing a portfolio symbol to/from performance comparison (flag-only toggle, no deletion) and Excel/JSON backup compatibility of `inComparison` (incl. old Excel files without the column).

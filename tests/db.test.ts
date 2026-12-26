@@ -8,14 +8,17 @@ import readXlsxFile, { readSheetNames } from 'read-excel-file/node';
 import { db } from '@/db/db';
 import {
   addAsset,
+  addAssetToComparison,
   addCorporateAction,
   addManualCash,
   addTransaction,
   deleteTransaction,
   ensureInitialized,
   deleteCorporateAction,
+  removeAssetFromComparison,
   saveManualPrice,
   saveMarketStatusOnly,
+  setAssetInPortfolio,
   updateCorporateAction,
   updateDisplayUnit,
   updateTransaction,
@@ -36,7 +39,7 @@ import { addDaysISO, todayTehran } from '@/core/calendar';
 import { Dec } from '@/core/decimal';
 import { replayLedger } from '@/core/financial/ledger';
 import { buildPriceLookup, valuePortfolio } from '@/core/financial/valuation';
-import type { Asset } from '@/core/types';
+import { isComparableAsset, type Asset } from '@/core/types';
 import type { BackupData } from '@/db/backup';
 
 const TODAY = todayTehran();
@@ -510,5 +513,155 @@ describe('۱۴) خروجی و ورودی اطلاعات (Excel و JSON)', () => 
     const negCash = { ...base, cashTransactions: [{ id: 'c1', portfolioId: DEFAULT_PORTFOLIO_ID, transactionType: 'deposit', amount: '-5', date: '2024-01-02', description: '', relatedTransactionId: null, relatedCorporateActionId: null, createdAt: '2024-01-02T00:00:00.000Z', updatedAt: '2024-01-02T00:00:00.000Z' }] };
     expect(validateBackupData(negCash as BackupData).ok).toBe(false);
     expect(Dec('1').plus('2').toFixed()).toBe('3');
+  });
+});
+
+describe('۱۵) مقایسهٔ عملکرد با نماد داخل پرتفوی', () => {
+  beforeEach(async () => {
+    await freshDb();
+    await updateDisplayUnit(DEFAULT_PORTFOLIO_ID, 'IRT');
+  });
+
+  it('نماد داخل پرتفوی با درخواست افزودن به مقایسه، بدون حذف یا تغییر پرتفوی، قابل مقایسه می‌شود', async () => {
+    const created = await addAsset(FOOLAD_SEED, { inPortfolio: true });
+    expect(created.ok).toBe(true);
+    const asset = created.value!;
+    expect(asset.inPortfolio).toBe(true);
+    expect(asset.inComparison).toBe(false);
+    expect(isComparableAsset(asset)).toBe(false);
+
+    const res = await addAsset(FOOLAD_SEED, { inPortfolio: false });
+    expect(res.ok).toBe(true);
+    expect(res.value!.id).toBe(asset.id);
+    expect(res.value!.inPortfolio).toBe(true);
+    expect(res.value!.inComparison).toBe(true);
+    expect(isComparableAsset(res.value!)).toBe(true);
+    // هشدار اطلاع‌رسانی دارد و نماد تکراری ساخته نمی‌شود
+    expect(res.warnings.join(' ')).toContain('به فهرست مقایسه');
+    expect(await db.assets.count()).toBe(1);
+
+    // درخواست دوبارهٔ افزودن به مقایسه: بدون تغییر و بدون خطا
+    const again = await addAsset(FOOLAD_SEED, { inPortfolio: false });
+    expect(again.ok).toBe(true);
+    expect(again.value!.inComparison).toBe(true);
+    expect(await db.assets.count()).toBe(1);
+
+    // ثبت معامله و قیمت دستی همچنان برای این نماد (چون در پرتفوی است) مجاز است
+    const cash = await addManualCash({ portfolioId: DEFAULT_PORTFOLIO_ID, transactionType: 'deposit', amount: '10000000', date: D0 });
+    expect(cash.ok).toBe(true);
+    const buy = await addTransaction({ portfolioId: DEFAULT_PORTFOLIO_ID, assetId: asset.id, transactionType: 'buy', quantity: '100', price: '50000', commission: '1000', transactionDate: D1 });
+    expect(buy.ok).toBe(true);
+    expect((await saveManualPrice(asset.id, D1, '51000')).ok).toBe(true);
+  });
+
+  it('نماد فقط-مقایسه با انتقال به پرتفوی از فهرست مقایسه خارج می‌شود', async () => {
+    const bench = await addAsset({ instrumentId: '65883838195688438', symbol: 'خودرو', name: 'ایران خودرو', assetType: 'stock', market: 'بازار بورس' }, { inPortfolio: false });
+    expect(bench.ok).toBe(true);
+    expect(bench.value!.inPortfolio).toBe(false);
+    expect(bench.value!.inComparison).toBe(true);
+    expect(isComparableAsset(bench.value!)).toBe(true);
+
+    // درخواست دوباره در حالت فقط-مقایسه: همان نماد، بدون تغییر
+    const again = await addAsset({ instrumentId: '65883838195688438', symbol: 'خودرو', name: 'ایران خودرو', assetType: 'stock', market: 'بازار بورس' }, { inPortfolio: false });
+    expect(again.ok).toBe(true);
+    expect(again.value!.id).toBe(bench.value!.id);
+    expect(await db.assets.count()).toBe(1);
+
+    // انتقال به پرتفوی: از مقایسه خارج می‌شود چون inComparison=false
+    const moved = await addAsset({ instrumentId: '65883838195688438', symbol: 'خودرو', name: 'ایران خودرو', assetType: 'stock', market: 'بازار بورس' }, { inPortfolio: true });
+    expect(moved.ok).toBe(true);
+    expect(moved.value!.inPortfolio).toBe(true);
+    expect(moved.value!.inComparison).toBe(false);
+    expect(isComparableAsset(moved.value!)).toBe(false);
+  });
+
+  it('توابع addAssetToComparison و removeAssetFromComparison فقط پرچم مقایسه را تغییر می‌دهند', async () => {
+    const asset = (await addAsset(FOOLAD_SEED, { inPortfolio: true })).value!;
+    await addManualCash({ portfolioId: DEFAULT_PORTFOLIO_ID, transactionType: 'deposit', amount: '10000000', date: D0 });
+    await addTransaction({ portfolioId: DEFAULT_PORTFOLIO_ID, assetId: asset.id, transactionType: 'buy', quantity: '10', price: '50000', commission: '10', transactionDate: D1 });
+
+    const added = await addAssetToComparison(asset.id);
+    expect(added.ok).toBe(true);
+    expect(added.value!.inPortfolio).toBe(true);
+    expect(added.value!.inComparison).toBe(true);
+    expect(isComparableAsset(added.value!)).toBe(true);
+
+    const removed = await removeAssetFromComparison(asset.id);
+    expect(removed.ok).toBe(true);
+    expect(removed.value!.inPortfolio).toBe(true);
+    expect(removed.value!.inComparison).toBe(false);
+    expect(isComparableAsset(removed.value!)).toBe(false);
+
+    // نماد و معاملات آن حذف نشده‌اند
+    expect(await db.assets.count()).toBe(1);
+    expect(await db.transactions.where('assetId').equals(asset.id).count()).toBe(1);
+
+    // دارایی ناموجود
+    expect((await addAssetToComparison('missing')).ok).toBe(false);
+    expect((await removeAssetFromComparison('missing')).ok).toBe(false);
+
+    // نماد فقط-مقایسه پس از حذف از مقایسه در دیتابیس می‌ماند چون هنوز inPortfolio=false است؛ حذف آن با deleteAssetIfUnused انجام می‌شود
+    const bench = (await addAsset({ instrumentId: '65883838195688438', symbol: 'خودرو', name: 'ایران خودرو', assetType: 'stock', market: 'بازار بورس' }, { inPortfolio: false })).value!;
+    const b = await removeAssetFromComparison(bench.id);
+    expect(b.ok).toBe(true);
+    expect(b.value!.inComparison).toBe(false);
+    expect(isComparableAsset(b.value!)).toBe(true);
+  });
+
+  it('setAssetInPortfolio وضعیت مقایسه را با وضعیت پرتفوی هم‌راستا می‌کند', async () => {
+    const bench = (await addAsset({ instrumentId: '65883838195688438', symbol: 'خودرو', name: 'ایران خودرو', assetType: 'stock', market: 'بازار بورس' }, { inPortfolio: false })).value!;
+    const moved = await setAssetInPortfolio(bench.id, true);
+    expect(moved.ok).toBe(true);
+    expect(moved.value!.inPortfolio).toBe(true);
+    expect(moved.value!.inComparison).toBe(false);
+    const back = await setAssetInPortfolio(bench.id, false);
+    expect(back.ok).toBe(true);
+    expect(back.value!.inPortfolio).toBe(false);
+    expect(back.value!.inComparison).toBe(true);
+  });
+
+  it('پرچم inComparison در پشتیبان Excel و JSON حفظ می‌شود و فایل‌های Excel قدیمی بدون این ستون هم خوانده می‌شوند', async () => {
+    const inPf = (await addAsset(FOOLAD_SEED, { inPortfolio: true })).value!;
+    await addAssetToComparison(inPf.id);
+    const bench = (await addAsset({ instrumentId: '65883838195688438', symbol: 'خودرو', name: 'ایران خودرو', assetType: 'stock', market: 'بازار بورس' }, { inPortfolio: false })).value!;
+
+    // JSON
+    const json = buildJsonBackup(await collectAllDataForBackup(), '2026-01-01T00:00:00.000Z');
+    const fromJson = parseJsonBackup(json);
+    expect(fromJson.ok).toBe(true);
+    expect(fromJson.data!.assets.find((a) => a.id === inPf.id)!.inComparison).toBe(true);
+    expect(isComparableAsset(fromJson.data!.assets.find((a) => a.id === inPf.id)!)).toBe(true);
+
+    // Excel: ستون inComparison نوشته و بازخوانی می‌شود
+    const tables = buildExcelSheets(await collectAllDataForBackup());
+    const assetsTable = tables.find((t) => t.name === 'Assets')!;
+    const header = assetsTable.rows[0] as string[];
+    expect(header[header.length - 1]).toBe('inComparison');
+    const toSheetRows = (): Record<string, unknown[][]> => Object.fromEntries(tables.map((t) => [t.name, t.rows.map((r) => [...r] as unknown[])]));
+    const parsed = parseExcelSheets(toSheetRows());
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.ok).toBe(true);
+    const parsedInPf = parsed.data!.assets.find((a) => a.id === inPf.id)!;
+    expect(parsedInPf.inPortfolio).toBe(true);
+    expect(parsedInPf.inComparison).toBe(true);
+    expect(parsed.data!.assets.find((a) => a.id === bench.id)!.inComparison).toBe(true);
+
+    // شبیه‌سازی فایل Excel قدیمی (بدون ستون inComparison): باید بدون خطا خوانده شود
+    const oldRows = toSheetRows();
+    const oldAssets = oldRows['Assets'] as unknown[][];
+    oldRows['Assets'] = oldAssets.map((row) => row.slice(0, -1));
+    expect((oldAssets[0] as string[]).includes('inComparison')).toBe(true);
+    expect((oldRows['Assets'][0] as string[]).includes('inComparison')).toBe(false);
+    const parsedOld = parseExcelSheets(oldRows);
+    expect(parsedOld.ok).toBe(true);
+    expect(parsedOld.errors).toEqual([]);
+    const oldInPf = parsedOld.data!.assets.find((a) => a.id === inPf.id)!;
+    expect(oldInPf.inPortfolio).toBe(true);
+    expect(oldInPf.inComparison).toBe(false);
+    expect(isComparableAsset(oldInPf)).toBe(false);
+    // نماد فقط-مقایسه در فایل قدیمی همچنان قابل مقایسه است
+    const oldBench = parsedOld.data!.assets.find((a) => a.id === bench.id)!;
+    expect(oldBench.inPortfolio).toBe(false);
+    expect(isComparableAsset(oldBench)).toBe(true);
   });
 });

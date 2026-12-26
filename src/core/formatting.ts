@@ -82,8 +82,11 @@ export function formatMoney(
   if (rial === null || rial === undefined) return '—';
   const d = rial instanceof Decimal ? rial : Dec(rial);
   const shown = toDisplayUnit(d, unit);
-  const body = formatDecimal(shown, { maxFractionDigits: opts.maxFractionDigits ?? defaultMaxFractionDigits(unit) });
-  const sign = d.isNegative() && !d.isZero() ? '−' : opts.signed && !d.isZero() ? '+' : '';
+  const maxDp = opts.maxFractionDigits ?? defaultMaxFractionDigits(unit);
+  // علامت منفی/مثبت فقط همین‌جا اضافه می‌شود؛ formatDecimal مقدار مطلق را قالب‌بندی می‌کند تا علامت دوبار چاپ نشود
+  const body = formatDecimal(shown.abs(), { maxFractionDigits: maxDp });
+  const roundsToZero = shown.abs().toDecimalPlaces(maxDp, Decimal.ROUND_HALF_UP).isZero();
+  const sign = roundsToZero ? '' : d.isNegative() ? '−' : opts.signed ? '+' : '';
   return opts.withUnit ? `${sign}${body} ${displayUnitLabel(unit)}` : `${sign}${body}`;
 }
 
@@ -109,8 +112,11 @@ export function formatPercent(
   const d = ratio instanceof Decimal ? ratio : Dec(ratio);
   if (!d.isFinite()) return '—';
   const pct = d.times(100);
-  const body = formatDecimal(pct, { maxFractionDigits: opts.maxFractionDigits ?? 2 });
-  const sign = pct.isNegative() && !pct.isZero() ? '−' : opts.signed && !pct.isZero() ? '+' : '';
+  const maxDp = opts.maxFractionDigits ?? 2;
+  // مانند formatMoney: علامت فقط یک‌بار اضافه می‌شود و formatDecimal مقدار مطلق را قالب‌بندی می‌کند
+  const body = formatDecimal(pct.abs(), { maxFractionDigits: maxDp });
+  const roundsToZero = pct.abs().toDecimalPlaces(maxDp, Decimal.ROUND_HALF_UP).isZero();
+  const sign = roundsToZero ? '' : pct.isNegative() ? '−' : opts.signed ? '+' : '';
   return `${sign}${body}٪`;
 }
 

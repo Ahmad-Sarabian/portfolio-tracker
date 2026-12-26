@@ -164,6 +164,30 @@ interface RawSearchItem {
 
 const EXCLUDED_BOARD_RE = /مشتقه|اختیار|اوراق|بدهی|آتی|انرژی|کالا|حق تقدم/i;
 
+/**
+ * صندوق‌های کالایی قابل معامله (طلا، نقره و ...) در TSETMC با flow=7 و برد «صندوق های کالایی» برمی‌گردند.
+ * flow=7 همچنین اقلام بورس کالا (پسته، ذرت، زعفران، اوراق سلف و ...) را شامل می‌شود که نماد قابل معامله در بورس نیستند
+ * و باید کنار گذاشته شوند؛ بنابراین فقط اقلام برد «صندوق های کالایی» پذیرفته می‌شوند.
+ */
+export const COMMODITY_FUND_BOARD_RE = /صندوق\s*های\s*کالایی/;
+const COMMODITY_NON_FUND_RE = /مشتقه|اختیار|اوراق|سلف|بدهی|حق تقدم/i;
+
+/** یکسان‌سازی حروف عربی/فارسی و فاصله‌ها برای مقایسهٔ نام و نماد */
+export function normalizeFaText(input: string): string {
+  return input
+    .replace(/ك/g, 'ک')
+    .replace(/[يى]/g, 'ی')
+    .replace(/[\u200c\u200f\u200e]/g, ' ')
+    .replace(/[\u064b-\u065f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** آیا این قلم نتیجهٔ جست‌وجو یک صندوق کالایی قابل معامله است؟ */
+function isCommodityFundItem(flow: number, board: string): boolean {
+  return flow === 7 && COMMODITY_FUND_BOARD_RE.test(board);
+}
+
 export function classifySearchItem(item: RawSearchItem): TsetmcSearchItem | null {
   const insCode = item.insCode !== undefined && item.insCode !== null ? String(item.insCode).trim() : '';
   const symbol = (item.lVal18AFC ?? '').trim();
@@ -172,30 +196,33 @@ export function classifySearchItem(item: RawSearchItem): TsetmcSearchItem | null
   const flowTitle = (item.flowTitle ?? '').trim();
   const board = (item.cgrValCotTitle ?? '').trim();
   if (!insCode || !/^\d+$/.test(insCode) || !symbol || !name) return null;
-  if (flow !== 1 && flow !== 2) return null;
-  if (EXCLUDED_BOARD_RE.test(board) || EXCLUDED_BOARD_RE.test(flowTitle) || EXCLUDED_BOARD_RE.test(name)) return null;
+  if (flow !== 1 && flow !== 2 && flow !== 7) return null;
+  const commodityFund = isCommodityFundItem(flow, board);
+  if (flow === 7 && !commodityFund) return null; // اقلام بورس کالا (کالای فیزیکی، اوراق سلف و ...) قابل افزودن به پرتفوی نیستند
+  if (commodityFund) {
+    // گواهی/سلف/اوراق داخل برد نباید به‌عنوان صندوق پذیرفته شوند و نام باید «صندوق» باشد
+    if (COMMODITY_NON_FUND_RE.test(board) || COMMODITY_NON_FUND_RE.test(flowTitle) || COMMODITY_NON_FUND_RE.test(name)) return null;
+    if (!/صندوق/.test(name) && !/صندوق/.test(board)) return null;
+  } else if (EXCLUDED_BOARD_RE.test(board) || EXCLUDED_BOARD_RE.test(flowTitle) || EXCLUDED_BOARD_RE.test(name)) {
+    return null;
+  }
   // حق تقدم سهام معمولاً با «ح .» در نام کامل مشخص می‌شود و نماد جداگانه دارد
   if (/^ح\s*\./.test(name) || /^ح\s*\./.test(symbol)) return null;
-  const isFund = /صندوق|ETF|قابل معامله/i.test(name) || /صندوق/i.test(board);
+  const isFund = commodityFund || /صندوق|ETF|قابل معامله/i.test(name) || /صندوق/i.test(board);
   return {
     instrumentId: insCode,
     symbol,
     name,
     assetType: isFund ? 'fund' : 'stock',
-    market: flowTitle || (flow === 1 ? 'بازار بورس' : 'بازار فرابورس'),
+    // برای صندوق‌های کالایی flowTitle خالی است؛ نام برد (صندوق های کالایی) به‌عنوان بازار نمایش داده می‌شود
+    market: commodityFund ? board || 'صندوق‌های کالایی' : flowTitle || (flow === 1 ? 'بازار بورس' : 'بازار فرابورس'),
     board,
     flow,
   };
 }
 
-export async function searchInstruments(query: string, signal?: AbortSignal): Promise<TsetmcSearchItem[]> {
-  const q = query.trim();
-  if (q.length < 2) return [];
-  const data = await fetchJson<{ instrumentSearch?: RawSearchItem[] }>(
-    `/Instrument/GetInstrumentSearch/${encodeURIComponent(q)}`,
-    { signal, retries: 1 },
-  );
-  const list = Array.isArray(data.instrumentSearch) ? data.instrumentSearch : [];
+/** تبدیل پاسخ خام جست‌وجو به فهرست یکتای قابل استفاده */
+function mapSearchResults(list: RawSearchItem[]): TsetmcSearchItem[] {
   const seen = new Set<string>();
   const out: TsetmcSearchItem[] = [];
   for (const raw of list) {
@@ -204,13 +231,58 @@ export async function searchInstruments(query: string, signal?: AbortSignal): Pr
     seen.add(item.instrumentId);
     out.push(item);
   }
-  const qNorm = q.replace(/\s+/g, '');
+  return out;
+}
+
+async function fetchRawSearch(query: string, signal?: AbortSignal): Promise<RawSearchItem[]> {
+  const data = await fetchJson<{ instrumentSearch?: RawSearchItem[] }>(
+    `/Instrument/GetInstrumentSearch/${encodeURIComponent(query)}`,
+    { signal, retries: 1 },
+  );
+  return Array.isArray(data.instrumentSearch) ? data.instrumentSearch : [];
+}
+
+const COMMODITY_LOOKUP_QUERY = 'کالای';
+
+/**
+ * جست‌وجوی نماد در TSETMC.
+ * علاوه بر نتایج مستقیم، برای عبارت‌های «نقره» و «طلا» صندوق‌های کالایی مرتبط را هم از فهرست صندوق‌های کالایی اضافه می‌کند،
+ * چون برخی از این صندوق‌ها (مثلاً نقران، نقراط، کهربا) در نام یا نماد خود واژهٔ «نقره» یا «طلا» را ندارند.
+ */
+export async function searchInstruments(query: string, signal?: AbortSignal): Promise<TsetmcSearchItem[]> {
+  const q = query.trim();
+  if (q.length < 2) return [];
+  const mainRaw = await fetchRawSearch(q, signal);
+  let out = mapSearchResults(mainRaw);
+
+  const qFa = normalizeFaText(q).replace(/\s+/g, '');
+  const wantsSilver = /نقر/.test(qFa);
+  const wantsGold = !wantsSilver && /طلا|گلد/.test(qFa);
+  if (wantsSilver || wantsGold) {
+    try {
+      const extra = mapSearchResults(await fetchRawSearch(COMMODITY_LOOKUP_QUERY, signal));
+      const seen = new Set(out.map((it) => it.instrumentId));
+      for (const it of extra) {
+        if (seen.has(it.instrumentId) || !isCommodityFundItem(it.flow, it.board)) continue;
+        const hay = normalizeFaText(`${it.symbol} ${it.name}`);
+        const relevant = wantsSilver ? /نقر/.test(hay) : /طلا|گلد/.test(hay);
+        if (!relevant) continue;
+        seen.add(it.instrumentId);
+        out.push(it);
+      }
+    } catch {
+      // اگر جست‌وجوی تکمیلی ناموفق بود، نتایج اصلی جست‌وجو دست‌نخورده برمی‌گردند.
+    }
+  }
+
+  const qNorm = normalizeFaText(q).replace(/\s+/g, '');
   const score = (it: TsetmcSearchItem) => {
-    const s = it.symbol.replace(/\s+/g, '');
+    const s = normalizeFaText(it.symbol).replace(/\s+/g, '');
+    const n = normalizeFaText(it.name).replace(/\s+/g, '');
     if (s === qNorm) return 0;
     if (s.startsWith(qNorm)) return 1;
-    if (it.name.replace(/\s+/g, '').startsWith(qNorm)) return 2;
-    if (s.includes(qNorm)) return 3;
+    if (n.startsWith(qNorm)) return 2;
+    if (s.includes(qNorm) || n.includes(qNorm)) return 3;
     return 4;
   };
   out.sort((a, b) => score(a) - score(b) || a.symbol.localeCompare(b.symbol, 'fa'));
@@ -307,36 +379,39 @@ export interface TsetmcInstrumentInfo {
   assetType: AssetType;
 }
 
-interface RawInstrumentInfo {
-  instrumentInfo?: {
-    insCode?: string | number;
-    lVal18AFC?: string;
-    lVal30?: string;
-    flowTitle?: string;
-    cgrValCotTitle?: string;
-    flow?: number;
-    cIsin?: string | null;
-    sector?: { lSecVal?: string } | null;
-  } | null;
+export interface RawInstrumentInfoFields {
+  insCode?: string | number;
+  lVal18AFC?: string;
+  lVal30?: string;
+  flowTitle?: string;
+  cgrValCotTitle?: string;
+  flow?: number;
+  cIsin?: string | null;
+  sector?: { lSecVal?: string } | null;
 }
 
-export async function getInstrumentInfo(instrumentId: string, signal?: AbortSignal): Promise<TsetmcInstrumentInfo | null> {
-  const data = await fetchJson<RawInstrumentInfo>(`/Instrument/GetInstrumentInfo/${encodeURIComponent(instrumentId)}`, { signal });
-  const info = data.instrumentInfo;
-  if (!info) return null;
+export function mapInstrumentInfo(instrumentId: string, info: RawInstrumentInfoFields): TsetmcInstrumentInfo {
   const name = (info.lVal30 ?? '').trim();
   const board = (info.cgrValCotTitle ?? '').trim();
-  const isFund = /صندوق|ETF|قابل معامله/i.test(name) || /صندوق/i.test(board);
+  const flow = Number(info.flow ?? 0);
+  const isFund = isCommodityFundItem(flow, board) || /صندوق|ETF|قابل معامله/i.test(name) || /صندوق/i.test(board);
   return {
     instrumentId,
     symbol: (info.lVal18AFC ?? '').trim(),
     name,
-    flowTitle: (info.flowTitle ?? '').trim(),
+    flowTitle: (info.flowTitle ?? '').trim() || (isCommodityFundItem(flow, board) ? board || 'صندوق‌های کالایی' : ''),
     board,
     sector: info.sector?.lSecVal ? info.sector.lSecVal.trim() : null,
     isin: info.cIsin ? String(info.cIsin).trim() : null,
     assetType: isFund ? 'fund' : 'stock',
   };
+}
+
+export async function getInstrumentInfo(instrumentId: string, signal?: AbortSignal): Promise<TsetmcInstrumentInfo | null> {
+  const data = await fetchJson<{ instrumentInfo?: RawInstrumentInfoFields | null }>(`/Instrument/GetInstrumentInfo/${encodeURIComponent(instrumentId)}`, { signal });
+  const info = data.instrumentInfo;
+  if (!info) return null;
+  return mapInstrumentInfo(instrumentId, info);
 }
 
 /* ------------------------------------------------------------------ */

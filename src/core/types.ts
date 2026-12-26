@@ -48,10 +48,20 @@ export interface Asset {
   lastPriceDate: string | null;
   /** در پرتفوی کاربر است یا فقط برای مقایسهٔ عملکرد افزوده شده است */
   inPortfolio: boolean;
+  /** نماد داخل پرتفوی علاوه بر پرتفوی، در فهرست مقایسهٔ عملکرد هم نمایش داده شود */
+  inComparison?: boolean;
   isin: string | null;
   sector: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+/**
+ * نمادی که می‌تواند در نمودار مقایسهٔ عملکرد (بر مبنای قیمت پایانی تعدیل‌شده) نمایش داده شود:
+ * یا نمادی که فقط برای مقایسه افزوده شده، یا نماد داخل پرتفوی که کاربر آن را به فهرست مقایسه هم افزوده است.
+ */
+export function isComparableAsset(a: Pick<Asset, 'inPortfolio' | 'inComparison'>): boolean {
+  return !a.inPortfolio || a.inComparison === true;
 }
 
 export interface Transaction {

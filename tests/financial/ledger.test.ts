@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Dec, decToString } from '@/core/decimal';
 import {
+  buildCashFlowSeries,
+  buildCashLedger,
   deriveCashEntries,
   replayLedger,
   verifyMaterializedCash,
@@ -577,5 +579,113 @@ describe('ارزش‌گذاری — قیمت‌های قدیمی و ناموجو
     expect(decToString(v.positions[0].price!)).toBe('1000');
     expect(v.positions[0].priceDate).toBe('2026-01-02');
     expect(v.unpricedAssetIds).toEqual([]);
+  });
+});
+
+describe('دفتر نقدی — ماندهٔ نقد پس از هر گردش و سری ورود/خروج وجه', () => {
+  function cashScenario(): LedgerDataset {
+    return ds({
+      cashTransactions: [
+        makeCash('c1', 'deposit', '100000', '2026-01-01'),
+        makeCash('c2', 'dividend', '1000', '2026-01-04'),
+        makeCash('c3', 'withdrawal', '-20000', '2026-01-05'),
+      ],
+      transactions: [
+        makeTx('t1', 'a1', 'buy', '10', '1000', '50', '2026-01-02'),
+        makeTx('t2', 'a1', 'sell', '5', '1200', '30', '2026-01-03'),
+      ],
+      corporateActions: [
+        makeCa('ca1', 'a1', 'cash_dividend', '2026-01-06', { dividendPerShare: '100' }),
+        makeCa('ca2', 'a1', 'capital_increase', '2026-01-07', { ratio: '1', subscriptionPrice: '100' }),
+      ],
+    });
+  }
+
+  it('ماندهٔ نقد پس از هر گردش دستی و خودکار دقیقاً مطابق دفتر کل است', () => {
+    const data = cashScenario();
+    const rows = buildCashLedger(data);
+    const byId = new Map(rows.map((r) => [r.id, r]));
+
+    expect(rows.map((r) => r.id)).toEqual(['c1', 'auto:tx:t1', 'auto:tx:t2', 'c2', 'c3', 'auto:ca:ca1', 'auto:ca:ca2']);
+    expect(rows.map((r) => decToString(r.balanceAfter))).toEqual([
+      '100000', // واریز
+      '89950', // خرید ۱۰ × ۱۰۰۰ + ۵۰ کارمزد
+      '95920', // فروش ۵ × ۱۲۰۰ − ۳۰ کارمزد
+      '96920', // دریافت سود نقدی
+      '76920', // برداشت
+      '77420', // سود نقدی مجمع: ۵ سهم × ۱۰۰
+      '76920', // پرداخت افزایش سرمایه: ۵ سهم جدید × ۱۰۰
+    ]);
+
+    // ماندهٔ گردش آخر برابر موجودی نقد نهایی موتور است
+    expect(decToString(rows[rows.length - 1].balanceAfter)).toBe(decToString(replayLedger(data).cash));
+    // جمع مبالغ علامت‌دار همهٔ ردیف‌ها = موجودی نقد نهایی
+    expect(decToString(rows.reduce((acc, r) => acc.plus(r.amount), Dec(0)))).toBe('76920');
+
+    // شناسه‌های ردیف‌های خودکار همان شناسه‌های قطعی گردش‌های مشتق‌شده است
+    expect(new Set(deriveCashEntries(data).map((d) => d.id))).toEqual(new Set(rows.filter((r) => r.source !== 'manual').map((r) => r.id)));
+
+    expect(byId.get('c1')?.source).toBe('manual');
+    expect(byId.get('auto:tx:t1')?.source).toBe('transaction');
+    expect(byId.get('auto:tx:t1')?.transactionType).toBe('buy');
+    expect(decToString(byId.get('auto:tx:t1')!.amount)).toBe('-10050');
+    expect(byId.get('auto:tx:t2')?.transactionType).toBe('sell');
+    expect(decToString(byId.get('auto:tx:t2')!.amount)).toBe('5970');
+    expect(byId.get('auto:ca:ca1')?.source).toBe('corporate_action');
+    expect(byId.get('auto:ca:ca1')?.transactionType).toBe('dividend');
+    expect(byId.get('auto:ca:ca2')?.transactionType).toBe('capital_increase_payment');
+    expect(decToString(byId.get('auto:ca:ca2')!.amount)).toBe('-500');
+  });
+
+  it('سری نمودار ورود/خروج وجه: بدون خرید و فروش، تجمیع روزانه با ورود، خروج و خالص درست', () => {
+    const series = buildCashFlowSeries(buildCashLedger(cashScenario()));
+    expect(series.map((d) => d.date)).toEqual(['2026-01-01', '2026-01-04', '2026-01-05', '2026-01-06', '2026-01-07']);
+    expect(series.map((d) => decToString(d.inflow))).toEqual(['100000', '1000', '0', '500', '0']);
+    expect(series.map((d) => decToString(d.outflow))).toEqual(['0', '0', '20000', '0', '500']);
+    expect(series.map((d) => decToString(d.net))).toEqual(['100000', '1000', '-20000', '500', '-500']);
+  });
+
+  it('ورود و خروج هم‌روز تجمیع می‌شوند و خرید/فروش همان روز در نمودار لحاظ نمی‌شود', () => {
+    const data = ds({
+      cashTransactions: [makeCash('c1', 'deposit', '10000', '2026-02-01'), makeCash('c2', 'withdrawal', '-4000', '2026-02-01')],
+      transactions: [makeTx('t1', 'a1', 'buy', '5', '100', '0', '2026-02-01')],
+    });
+    const rows = buildCashLedger(data);
+    expect(rows.map((r) => r.includeInFlowChart)).toEqual([false, true, true]); // ترتیب دفتر کل: معامله، سپس گردش‌های دستی
+    const series = buildCashFlowSeries(rows);
+    expect(series).toHaveLength(1);
+    expect(decToString(series[0].inflow)).toBe('10000');
+    expect(decToString(series[0].outflow)).toBe('4000');
+    expect(decToString(series[0].net)).toBe('6000');
+    expect(decToString(replayLedger(data).cash)).toBe('5500'); // خرید ۵۰۰ از نقد کسر شده است
+  });
+
+  it('ترتیب اعمال در یک روز: ابتدا رویداد شرکتی، سپس معامله، سپس گردش دستی', () => {
+    const data = ds({
+      cashTransactions: [makeCash('c0', 'deposit', '20000', '2026-01-29'), makeCash('c1', 'deposit', '10000', '2026-02-01')],
+      transactions: [
+        makeTx('t0', 'a1', 'buy', '5', '900', '0', '2026-01-30'),
+        makeTx('t1', 'a1', 'buy', '5', '1000', '0', '2026-02-01'),
+      ],
+      corporateActions: [makeCa('ca1', 'a1', 'cash_dividend', '2026-02-01', { dividendPerShare: '200' })],
+    });
+    // سود نقدی ۵ سهم موجود (خرید ۳۰ ژانویه) × ۲۰۰ = ۱۰۰۰
+    const rows = buildCashLedger(data);
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    expect(decToString(byId.get('c0')!.balanceAfter)).toBe('20000'); // واریز ۲۹ ژانویه
+    expect(decToString(byId.get('auto:tx:t0')!.balanceAfter)).toBe('15500'); // خرید ۵ × ۹۰۰
+    expect(decToString(byId.get('auto:ca:ca1')!.balanceAfter)).toBe('16500'); // سود نقدی اول: +۱۰۰۰
+    expect(decToString(byId.get('auto:tx:t1')!.balanceAfter)).toBe('11500'); // خرید: −۵۰۰۰
+    expect(decToString(byId.get('c1')!.balanceAfter)).toBe('21500'); // واریز: +۱۰۰۰۰
+    expect(decToString(replayLedger(data).cash)).toBe('21500');
+  });
+
+  it('گردش دستی نامعتبر (مبلغ با علامت اشتباه یا صفر) در دفتر نقدی ردیف یا مانده ایجاد نمی‌کند', () => {
+    const data = ds({
+      cashTransactions: [makeCash('c1', 'deposit', '1000', '2026-03-01'), makeCash('bad1', 'deposit', '-500', '2026-03-02'), makeCash('bad2', 'withdrawal', '500', '2026-03-03'), makeCash('c0', 'initial_balance', '0', '2026-03-04')],
+    });
+    const rows = buildCashLedger(data);
+    expect(rows.map((r) => r.id)).toEqual(['c1']);
+    expect(decToString(rows[0].balanceAfter)).toBe('1000');
   });
 });

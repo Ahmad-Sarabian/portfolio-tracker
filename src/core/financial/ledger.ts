@@ -1,6 +1,7 @@
 import { Dec, ONE, ZERO, decToString } from '../decimal';
 import type {
   CashTransaction,
+  CashTransactionType,
   CorporateAction,
   LedgerDataset,
   Transaction,
@@ -537,6 +538,125 @@ export function verifyMaterializedCash(dataset: LedgerDataset): string[] {
     if (!storedIds.has(d.id)) problems.push(`گردش نقدی خودکار ذخیره نشده است: ${d.id}`);
   }
   return problems;
+}
+
+/* ------------------------------------------------------------------ */
+/*        دفتر نقدی با ماندهٔ تجمعی و سری ورود/خروج وجه              */
+/* ------------------------------------------------------------------ */
+
+export type CashLedgerSource = 'manual' | 'transaction' | 'corporate_action';
+
+/** یک ردیف دفتر نقدی به ترتیب وقوع در دفتر کل، همراه با ماندهٔ نقد پس از آن */
+export interface CashLedgerRow {
+  /** شناسهٔ همان رکورد ذخیره‌شده در جدول CashTransactions (دستی یا خودکار) */
+  id: string;
+  date: string;
+  transactionType: CashTransactionType;
+  /** مبلغ علامت‌دار ریالی (مثبت = ورود وجه، منفی = خروج وجه) */
+  amount: Dec;
+  /** ماندهٔ نقد پس از اعمال این گردش (ریال) */
+  balanceAfter: Dec;
+  source: CashLedgerSource;
+  relatedTransactionId: string | null;
+  relatedCorporateActionId: string | null;
+  /** آیا در نمودار ورود/خروج وجه لحاظ می‌شود؟ (خرید و فروش دارایی لحاظ نمی‌شود) */
+  includeInFlowChart: boolean;
+}
+
+/**
+ * دفتر نقدی کامل به همان ترتیبی که موجودی نقد را می‌سازد (همان ترتیب replayLedger).
+ * برای هر گردش نقدی — دستی یا خودکار (خرید، فروش، سود نقدی مجمع، پرداخت افزایش سرمایه) — ماندهٔ نقد
+ * پس از آن گردش محاسبه می‌شود. شناسهٔ ردیف‌های خودکار همان شناسهٔ قطعی auto:tx:<id> / auto:ca:<id> است؛
+ * بنابراین ماندهٔ هر رکورد نمایش‌داده‌شده در دفتر گردش نقدی از روی شناسهٔ آن قابل بازیابی است.
+ */
+export function buildCashLedger(dataset: LedgerDataset): CashLedgerRow[] {
+  const state = emptyLedgerState();
+  const derived: DerivedCashEntry[] = [];
+  const ctx: EventContext = { state, derived };
+  const events = buildEvents(dataset);
+  const rows: CashLedgerRow[] = [];
+  const txIds = new Set<string>();
+  const caIds = new Set<string>();
+
+  for (const ev of events) {
+    // همان قاعدهٔ replayLedger: معامله یا رویداد تکراری دوباره اعمال نمی‌شود
+    if (ev.kind === 'tx') {
+      if (txIds.has(ev.id)) continue;
+      txIds.add(ev.id);
+    } else if (ev.kind === 'ca') {
+      if (caIds.has(ev.id)) continue;
+      caIds.add(ev.id);
+    }
+    const issuesBefore = state.issues.length;
+    const derivedBefore = derived.length;
+    applyEvent(ctx, ev);
+
+    if (ev.kind === 'cash') {
+      // گردش دستی نامعتبر (مثلاً مبلغ با علامت اشتباه) در دفتر اعمال نمی‌شود و نباید مانده نمایش داده شود
+      if (state.issues.length > issuesBefore) continue;
+      const manualAmount = Dec(ev.ct.amount);
+      if (manualAmount.isZero()) continue; // گردش صفر اثری بر دفتر ندارد (اعتبارسنجی نیز آن را نمی‌پذیرد)
+      rows.push({
+        id: ev.ct.id,
+        date: ev.ct.date,
+        transactionType: ev.ct.transactionType,
+        amount: manualAmount,
+        balanceAfter: state.cash,
+        source: 'manual',
+        relatedTransactionId: null,
+        relatedCorporateActionId: null,
+        includeInFlowChart: ev.ct.transactionType !== 'buy' && ev.ct.transactionType !== 'sell',
+      });
+    }
+    for (let k = derivedBefore; k < derived.length; k++) {
+      const d = derived[k];
+      rows.push({
+        id: d.id,
+        date: d.date,
+        transactionType: d.transactionType,
+        amount: Dec(d.amount),
+        balanceAfter: state.cash,
+        source: d.relatedTransactionId ? 'transaction' : 'corporate_action',
+        relatedTransactionId: d.relatedTransactionId,
+        relatedCorporateActionId: d.relatedCorporateActionId,
+        // خرید و فروش دارایی ورود/خروج وجه سرمایه‌ای نیست و در نمودار ورود/خروج وجه لحاظ نمی‌شود
+        includeInFlowChart: d.transactionType !== 'buy' && d.transactionType !== 'sell',
+      });
+    }
+  }
+  return rows;
+}
+
+export interface CashFlowDay {
+  date: string;
+  /** مجموع ورود وجه در این روز (ریال، مثبت) */
+  inflow: Dec;
+  /** مجموع خروج وجه در این روز (ریال، مثبت) */
+  outflow: Dec;
+  /** خالص ورود − خروج (ریال) */
+  net: Dec;
+}
+
+/**
+ * سری روزانهٔ ورود و خروج وجه از دفتر نقدی؛ خرید و فروش دارایی در آن لحاظ نمی‌شود
+ * (واریز، برداشت، موجودی اولیه، سود نقدی و پرداخت افزایش سرمایه لحاظ می‌شوند).
+ * خروجی صعودی بر اساس تاریخ است و فقط روزهایی را شامل می‌شود که گردش وجه داشته‌اند.
+ */
+export function buildCashFlowSeries(rows: CashLedgerRow[]): CashFlowDay[] {
+  const byDate = new Map<string, { inflow: Dec; outflow: Dec }>();
+  for (const r of rows) {
+    if (!r.includeInFlowChart || r.amount.isZero()) continue;
+    let day = byDate.get(r.date);
+    if (!day) {
+      day = { inflow: ZERO, outflow: ZERO };
+      byDate.set(r.date, day);
+    }
+    if (r.amount.greaterThan(0)) day.inflow = day.inflow.plus(r.amount);
+    else day.outflow = day.outflow.plus(r.amount.abs());
+  }
+  return Array.from(byDate.entries())
+    .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+    .map(([date, d]) => ({ date, inflow: d.inflow, outflow: d.outflow, net: d.inflow.minus(d.outflow) }));
 }
 
 /** موجودی نقد در پایان یک تاریخ (شامل همهٔ رویدادهای همان تاریخ) */

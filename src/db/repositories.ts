@@ -23,6 +23,7 @@ import {
   type TransactionDraft,
   type ValidationContext,
 } from '@/core/validation';
+import { isComparableAsset } from '@/core/types';
 import type {
   Asset,
   AssetType,
@@ -133,12 +134,20 @@ export async function addAsset(seed: AssetSeed, opts: { inPortfolio: boolean }):
   try {
     return await db.transaction('rw', db.assets, async () => {
       const all = await db.assets.toArray();
+      const now = new Date().toISOString();
       const existing = all.find((a) => a.instrumentId === seed.instrumentId);
       if (existing) {
         if (opts.inPortfolio && !existing.inPortfolio) {
-          const next: Asset = { ...existing, inPortfolio: true, updatedAt: new Date().toISOString() };
+          const next: Asset = { ...existing, inPortfolio: true, inComparison: false, updatedAt: now };
           await db.assets.put(next);
           return ok(next, ['این نماد از قبل در فهرست مقایسه بود و به پرتفوی منتقل شد.']);
+        }
+        if (!opts.inPortfolio && existing.inPortfolio) {
+          // نماد داخل پرتفوی را می‌توان به فهرست مقایسه نیز افزود؛ نماد و معاملاتش دست‌نخورده می‌مانند.
+          if (isComparableAsset(existing)) return ok(existing, ['این نماد از قبل هم در پرتفوی و هم در فهرست مقایسه وجود دارد.']);
+          const next: Asset = { ...existing, inComparison: true, updatedAt: now };
+          await db.assets.put(next);
+          return ok(next, ['این نماد در پرتفوی شماست و به فهرست مقایسه نیز افزوده شد.']);
         }
         return ok(existing, ['این نماد از قبل در فهرست دارایی‌ها وجود دارد.']);
       }
@@ -151,13 +160,13 @@ export async function addAsset(seed: AssetSeed, opts: { inPortfolio: boolean }):
       };
       const v = validateAssetDraft(draft, all);
       if (!v.ok) return fail<Asset>(v.errors);
-      const now = new Date().toISOString();
       const asset: Asset = {
         id: newId('as'),
         ...draft,
         lastPrice: null,
         lastPriceDate: null,
         inPortfolio: opts.inPortfolio,
+        inComparison: !opts.inPortfolio,
         isin: seed.isin ?? null,
         sector: seed.sector ?? null,
         createdAt: now,
@@ -176,7 +185,38 @@ export async function setAssetInPortfolio(assetId: string, inPortfolio: boolean)
     return await db.transaction('rw', db.assets, async () => {
       const a = await db.assets.get(assetId);
       if (!a) return fail<Asset>(['دارایی یافت نشد.']);
-      const next = { ...a, inPortfolio, updatedAt: new Date().toISOString() };
+      const next = { ...a, inPortfolio, inComparison: !inPortfolio, updatedAt: new Date().toISOString() };
+      await db.assets.put(next);
+      return ok(next);
+    });
+  } catch (e) {
+    return fail([friendlyError(e)]);
+  }
+}
+
+/** افزودن یک دارایی موجود (معمولاً نماد داخل پرتفوی) به فهرست مقایسهٔ عملکرد بدون تغییر در پرتفوی */
+export async function addAssetToComparison(assetId: string): Promise<MutationResult<Asset>> {
+  try {
+    return await db.transaction('rw', db.assets, async () => {
+      const a = await db.assets.get(assetId);
+      if (!a) return fail<Asset>(['دارایی یافت نشد.']);
+      if (isComparableAsset(a)) return ok(a);
+      const next: Asset = { ...a, inComparison: true, updatedAt: new Date().toISOString() };
+      await db.assets.put(next);
+      return ok(next);
+    });
+  } catch (e) {
+    return fail([friendlyError(e)]);
+  }
+}
+
+/** حذف دارایی از فهرست مقایسه؛ اگر نماد داخل پرتفوی باشد فقط از مقایسه کنار می‌رود و حذف نمی‌شود */
+export async function removeAssetFromComparison(assetId: string): Promise<MutationResult<Asset>> {
+  try {
+    return await db.transaction('rw', db.assets, async () => {
+      const a = await db.assets.get(assetId);
+      if (!a) return fail<Asset>(['دارایی یافت نشد.']);
+      const next: Asset = { ...a, inComparison: false, updatedAt: new Date().toISOString() };
       await db.assets.put(next);
       return ok(next);
     });

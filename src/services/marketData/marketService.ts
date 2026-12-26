@@ -10,7 +10,7 @@ import { MARKET_INDICES } from '@/core/constants';
 import { isValidISODate, todayTehran, maxISO, minISO, jalaliNumericToIso } from '@/core/calendar';
 import { Dec, decToString } from '@/core/decimal';
 import { normalizeNumericInput, toLatinDigits } from '@/core/formatting';
-import type { Asset, MarketStatus } from '@/core/types';
+import { isComparableAsset, type Asset, type MarketStatus } from '@/core/types';
 import {
   friendlyMarketError,
   getClosingPriceDailyList,
@@ -139,8 +139,8 @@ async function collectAssetData(
     await sleep(REQUEST_GAP_MS);
   }
 
-  // ۳) تعدیل‌های قیمت — فقط برای نمادهای مقایسه (سری پرتفوی از قیمت خام + رویدادهای دستی استفاده می‌کند)
-  if (!asset.inPortfolio) {
+  // ۳) تعدیل‌های قیمت — فقط برای نمادهای قابل مقایسه (سری پرتفوی از قیمت خام + رویدادهای دستی استفاده می‌کند)
+  if (isComparableAsset(asset)) {
     try {
       const adjs = await getPriceAdjustments(asset.instrumentId);
       const existingDates = await getExistingAdjustmentDates(asset.id);
@@ -296,7 +296,7 @@ export async function refreshAllMarketData(
       await sleep(REQUEST_GAP_MS);
     }
 
-    if (!asset.inPortfolio) {
+    if (isComparableAsset(asset)) {
       try {
         const adjs = await getPriceAdjustments(asset.instrumentId);
         const existingDates = await getExistingAdjustmentDates(asset.id);

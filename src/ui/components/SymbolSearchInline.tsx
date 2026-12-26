@@ -15,6 +15,7 @@ export function SymbolSearchInline({
   pickLabel = 'افزودن',
   existingInstrumentIds,
   existingLabel,
+  pickableExistingStates,
   autoFocus,
 }: {
   onPick: (item: TsetmcSearchItem) => void | Promise<void>;
@@ -22,6 +23,11 @@ export function SymbolSearchInline({
   /** نمادهایی که قبلاً افزوده شده‌اند (instrumentId → وضعیت) */
   existingInstrumentIds?: Map<string, 'portfolio' | 'benchmark'>;
   existingLabel?: (state: 'portfolio' | 'benchmark') => string;
+  /**
+   * وضعیت‌هایی از نمادهای موجود که با وجود نمایش برچسب وضعیت، دکمهٔ انتخاب هم داشته باشند
+   * (مثلاً «portfolio» در حالت افزودن نماد مقایسه تا نماد داخل پرتفوی هم قابل انتخاب باشد).
+   */
+  pickableExistingStates?: ReadonlyArray<'portfolio' | 'benchmark'>;
   autoFocus?: boolean;
 }) {
   const [query, setQuery] = useState('');
@@ -82,15 +88,35 @@ export function SymbolSearchInline({
           ref={inputRef}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="نام یا نماد را جست‌وجو کنید (مثلاً فولاد یا اهرم)"
+          placeholder="نام یا نماد را جست‌وجو کنید (مثلاً فولاد، اهرم، عیار)"
           className="pl-10"
           aria-label="جست‌وجوی نماد"
         />
         <Search size={17} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
       </div>
+      <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11.5px]">
+        <span className="text-ink-400">جست‌وجوی سریع:</span>
+        {[
+          { label: 'طلا', q: 'طلا' },
+          { label: 'نقره', q: 'نقره' },
+          { label: 'همهٔ صندوق‌های کالایی', q: 'کالای' },
+        ].map((c) => (
+          <button
+            key={c.label}
+            type="button"
+            onClick={() => setQuery(c.q)}
+            className={cn(
+              'rounded-full border px-2.5 py-0.5 text-[11.5px] font-medium transition-colors',
+              query.trim() === c.q ? 'border-ink-900 bg-ink-900 text-paper' : 'border-paper-line bg-white text-ink-600 hover:border-ink-300 hover:text-ink-900',
+            )}
+          >
+            {c.label}
+          </button>
+        ))}
+      </div>
       <p className="mt-1.5 flex items-center gap-1 text-[11.5px] text-ink-400">
         <ExternalLink size={12} />
-        منبع اطلاعات نمادها و قیمت‌ها: سرویس عمومی TSETMC (حداقل ۲ نویسه وارد کنید)
+        منبع اطلاعات نمادها و قیمت‌ها: سرویس عمومی TSETMC (حداقل ۲ نویسه وارد کنید) — شامل سهام، صندوق‌های سرمایه‌گذاری و صندوق‌های کالایی طلا و نقره
       </p>
 
       {loading ? (
@@ -111,7 +137,7 @@ export function SymbolSearchInline({
 
       {items && items.length === 0 && !loading && !error ? (
         <div className="mt-4 rounded-xl border border-dashed border-paper-line px-4 py-6 text-center text-[12.5px] text-ink-500">
-          نمادی با این عبارت در سرویس TSETMC یافت نشد. املای نماد را بررسی کنید (مثلاً «فولاد»، «خودرو»، «اهرم»).
+          نمادی با این عبارت در سرویس TSETMC یافت نشد. املای نماد را بررسی کنید (مثلاً «فولاد»، «خودرو»، «اهرم» یا برای صندوق‌های کالایی «طلا» و «نقره»).
         </div>
       ) : null}
 
@@ -119,6 +145,7 @@ export function SymbolSearchInline({
         <ul className="mt-3 divide-y divide-paper-line/70 overflow-hidden rounded-2xl border border-paper-line bg-white">
           {items.map((item) => {
             const existing = existingInstrumentIds?.get(item.instrumentId);
+            const canPick = !existing || (pickableExistingStates?.includes(existing) ?? false);
             const busy = busyId === item.instrumentId;
             return (
               <li key={item.instrumentId} className="flex items-center gap-3 px-3.5 py-2.5">
@@ -130,14 +157,15 @@ export function SymbolSearchInline({
                   <div className="truncate text-[12px] text-ink-500">{item.name}</div>
                   <div className="text-[11px] text-ink-400">
                     {item.market}
-                    {item.board ? ` — ${item.board}` : ''}
+                    {item.board && item.board !== item.market ? ` — ${item.board}` : ''}
                   </div>
                 </div>
                 {existing ? (
                   <span className={cn('shrink-0 text-[12px] font-medium', existing === 'portfolio' ? 'text-gain' : 'text-ink-400')}>
                     {existingLabel ? existingLabel(existing) : existing === 'portfolio' ? 'در پرتفوی' : 'در مقایسه'}
                   </span>
-                ) : (
+                ) : null}
+                {canPick ? (
                   <button
                     type="button"
                     disabled={busy}
@@ -147,7 +175,7 @@ export function SymbolSearchInline({
                     {busy ? <Spinner size={14} className="text-paper" /> : null}
                     {pickLabel}
                   </button>
-                )}
+                ) : null}
               </li>
             );
           })}
