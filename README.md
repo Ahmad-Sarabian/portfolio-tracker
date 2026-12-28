@@ -8,7 +8,7 @@ A privacy-first, offline-capable, Persian/RTL web app for tracking a personal po
 npm install
 npm run dev        # development server on http://127.0.0.1:5173
 npm run typecheck  # tsc --noEmit
-npm test           # vitest (82 tests: financial engine, snapshots, DB, backup/restore, market search, formatting)
+npm test           # vitest (109 tests: financial engine, risk, trade quality, snapshots, DB, backup/restore, market search, formatting)
 npm run build      # typecheck + production build + PWA service worker into dist/
 npm run preview    # serve dist/ on http://127.0.0.1:4173
 ```
@@ -30,6 +30,10 @@ src/
       xirr.ts              money-weighted return (Newton-Raphson + bracketed bisection fallback)
       snapshot.ts          daily end-of-trading-day snapshots (stored, incremental, dirty-aware)
       performance.ts       ranges, base-100 normalization, adjusted-close series, metrics
+      risk.ts              concentration (HHI, effective holdings, asset-class & sector mix), drawdown,
+                           annualized volatility, beta/correlation/R² vs market, simple alpha, per-asset risk
+      trades.ts            trade quality: FIFO lot analysis per buy, sell win rate/payoff/profit factor,
+                           holding period, lot vs index excess return (lot analysis only; ledger stays weighted-average)
   db/
     db.ts                  Dexie schema (versioned) — single standard unit: Rial
     sync.ts                ledger replay inside rw transactions, derived cash entries, snapshot rebuild
@@ -55,11 +59,30 @@ tests/                     vitest suites (financial engine, performance, Indexed
 - XIRR: investor-view external flows vs terminal value; returns `ok | insufficient_data | no_sign_change | no_convergence`.
 - Daily history: stored snapshots (not rebuilt from current state on read) for every trading day from the first ledger event; trading calendar comes from stored index dates (or market price dates as a fallback) plus the last market date. Holidays produce no snapshot. Past edits/deletes/CA changes rebuild from the affected date in the same atomic transaction. Unchanged snapshots keep their original `createdAt`.
 
+### Performance page tabs: returns, risk and trade quality
+
+The «عملکرد» page has three tabs. The range selector (1W … ALL) is shared by «بازده و مقایسه» and «ریسک پرتفو»; «کیفیت معاملات» always analyses the whole ledger.
+
+- **بازده و مقایسه (overview)** — TWR / XIRR cards, portfolio value and P&L charts, allocation donut, base-100 comparison with TEDPIX, equal-weight index and comparable symbols, stored daily history table.
+- **ریسک پرتفو (risk)** — computed by `core/financial/risk.ts`:
+  - **Concentration & allocation**: HHI over non-cash weights (renormalized so cash does not distort it), 1 ÷ HHI effective holdings, top-3 weight, asset-class breakdown (stock / fund / commodity fund / cash) and sector breakdown. Sector and ISIN are filled from TSETMC `GetInstrumentInfo` (`sector.lSecVal`, `cIsin`) when a symbol is added or refreshed; assets without a sector are grouped in «بدون صنعت ثبت‌شده» (never dropped, weights always sum to 100%). HHI guide: < 0.15 diversified, 0.15–0.25 medium, > 0.25 concentrated.
+  - **Drawdown**: from the stored TWR chain in the selected range (partial/null days ignored). Max drawdown, peak/trough/recovery dates, decline and recovery (calendar) days, current drawdown and an underwater chart. Fewer than two valid days → «دادهٔ کافی نیست» (never a fake 0%).
+  - **Volatility & market relation**: annualized volatility of daily TWR returns (× √252), annualized downside volatility, beta, correlation, R² and simple alpha (portfolio return − beta × market return over common days) against TEDPIX. Minimum sample: 60 return days for volatility, 30 common days with the index for beta/correlation — below that the value shows «دادهٔ کافی نیست».
+  - **Per-asset risk**: annualized volatility from adjusted closing prices (`buildAdjustedPriceSeriesMap` uses `adjustedCloseSeries` so corporate actions do not distort returns), beta and correlation vs TEDPIX, current weight and observation count.
+- **کیفیت معاملات (trade quality)** — computed by `core/financial/trades.ts` (pure, analytical FIFO lots; the ledger's moving weighted-average accounting is unchanged):
+  - Each buy is a lot with its own cost (price × qty + commission + capital-increase payments). Sells consume lots FIFO. Corporate actions apply to open lots (bonus/split scale quantity, capital increase adds quantity and cost, cash dividend ignored, symbol change reassigns).
+  - Lot return = (realized sale proceeds + current market value of the remainder) ÷ total cost − 1; closed lots use their last sale date. Benchmark return = TEDPIX from buy date to close date (or today for open lots), using the last index value on or before each date; excess = lot return − index return.
+  - Summary: sell win rate, average win/loss, payoff ratio, profit factor, cost-weighted average lot return, cost-weighted benchmark and excess return, share of lots beating the index, average/median holding days (winners vs losers), closed/open lot counts. Tables of every buy and sell, plus a horizontal bar chart of the latest 12 lots' excess return.
+  - With no index history or too few observations the affected figures show «—» / «دادهٔ کافی نیست»; small samples are labelled as indicative only.
+
+Charts added for these tabs: `DrawdownChart` (underwater area) and `ExcessReturnBarsChart` (horizontal excess-return bars) in `src/ui/charts/charts.tsx`.
+
 ### Data sources (direct from browser, no proxy)
 
 | Data | Endpoint (TSETMC public CDN) |
 | --- | --- |
 | Symbol search | `/Instrument/GetInstrumentSearch/{query}` |
+| Instrument info (sector, ISIN) | `/Instrument/GetInstrumentInfo/{insCode}` |
 | Closing / last price | `/ClosingPrice/GetClosingPriceInfo/{insCode}` |
 | Daily price history | `/ClosingPrice/GetClosingPriceDailyList/{insCode}/0` |
 | TEDPIX & equal-weight index history | `/Index/GetIndexB2History/{code}` |
@@ -97,6 +120,8 @@ Each stored price carries its date, source (`tsetmc | manual | file`) and receiv
 
 - `tests/financial/ledger.test.ts` — single/multiple buys, partial/full sells, oversell rejection, commissions, realized/unrealized P&L, total value, deposits/withdrawals, cash dividends, capital increase/bonus/split/symbol change, editing/deleting past transactions, validation, unpriced and stale prices, historical carry-forward, running cash balance per entry and the cash inflow/outflow series.
 - `tests/financial/performance.test.ts` — TWR (with external flows), XIRR (incl. Excel-documented example and invalid statuses), base-100 normalization, adjusted-close series, snapshot builder (holiday omission, recompute on past edits, partial flags, accounting identity).
+- `tests/financial/risk.test.ts` — mean/variance/std-dev/covariance/correlation/beta, annualized & downside volatility thresholds (insufficient sample → null), concentration (HHI, effective holdings, asset-class and sector breakdown incl. unknown-sector bucket, cash excluded from HHI), commodity fund classification, drawdown scenarios (peak/trough/recovery, underwater, insufficient data), snapshot/price/index daily returns and date alignment, portfolio beta/R²/alpha, per-asset risk rows, and adjusted price series map with corporate actions.
+- `tests/financial/trades.test.ts` — open lot return vs index and excess return, FIFO partial/full sells with win rate/payoff/profit factor/holding days, bonus shares + capital increase cost, symbol change and cash dividend, missing benchmark/price handling, sell without holding skipped, value/index lookup helpers.
 - `tests/market.test.ts` — TSETMC search classification: gold/silver commodity funds (`flow=7`, board «صندوق های کالایی») accepted, commodity-exchange items and derivatives rejected, augmented silver/gold search results, graceful fallback when the supplementary lookup fails.
 - `tests/formatting.test.ts` — Persian digits, Rial/Toman display conversion, single sign for negative money/percent values.
 - `tests/db.test.ts` — Dexie repositories with fake-indexeddb: mutation cycles, derived cash, snapshot recompute, freshness, Excel/JSON round trips, invalid imports leave the DB unchanged, atomic replace idempotence, adding/removing a portfolio symbol to/from performance comparison (flag-only toggle, no deletion) and Excel/JSON backup compatibility of `inComparison` (incl. old Excel files without the column).

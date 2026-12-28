@@ -225,6 +225,27 @@ export async function removeAssetFromComparison(assetId: string): Promise<Mutati
   }
 }
 
+/** ذخیرهٔ اطلاعات تکمیلی مرجع نماد (صنعت و ISIN) که از TSETMC دریافت می‌شود */
+export async function updateAssetProfile(
+  assetId: string,
+  profile: { sector?: string | null; isin?: string | null },
+): Promise<MutationResult<Asset>> {
+  try {
+    return await db.transaction('rw', db.assets, async () => {
+      const a = await db.assets.get(assetId);
+      if (!a) return fail<Asset>(['دارایی یافت نشد.']);
+      const sector = profile.sector?.trim() || a.sector;
+      const isin = profile.isin?.trim() || a.isin;
+      if (sector === a.sector && isin === a.isin) return ok(a);
+      const next: Asset = { ...a, sector, isin, updatedAt: new Date().toISOString() };
+      await db.assets.put(next);
+      return ok(next);
+    });
+  } catch (e) {
+    return fail([friendlyError(e)]);
+  }
+}
+
 /** حذف دارایی فقط وقتی هیچ معامله یا رویداد شرکتی به آن ارجاع نداده است */
 export async function deleteAssetIfUnused(assetId: string): Promise<MutationResult<undefined>> {
   try {

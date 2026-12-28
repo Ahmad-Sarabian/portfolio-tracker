@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { AlertTriangle, BarChart3, CalendarRange, Gauge, Info, LineChart, PieChart as PieIcon, Plus, RefreshCw, RotateCcw, Table2, Trash2, TrendingUp } from 'lucide-react';
+import { AlertTriangle, ArrowLeftRight, BarChart3, CalendarRange, Gauge, Info, LineChart, PieChart as PieIcon, Plus, RefreshCw, RotateCcw, Shield, Table2, Trash2, TrendingUp } from 'lucide-react';
 import { db } from '@/db/db';
 import { recomputeHistory, deleteAssetIfUnused, removeAssetFromComparison } from '@/db/repositories';
 import { useToast } from '@/state/toast';
 import { useMarketRefresh } from '@/state/refresh';
+import { useHashRoute } from '@/state/useHashRoute';
 import type { PortfolioModel } from '@/state/usePortfolioModel';
 import { MARKET_INDICES } from '@/core/constants';
 import { Dec, decToString } from '@/core/decimal';
@@ -20,6 +21,9 @@ import {
   rangeStartDate,
   type RangeKey,
 } from '@/core/financial/performance';
+import { buildAdjustedPriceSeriesMap, computeConcentration, computeDrawdown, computePortfolioRisk } from '@/core/financial/risk';
+import { computeTradeQuality } from '@/core/financial/trades';
+import { buildPriceLookup } from '@/core/financial/valuation';
 import { displayUnitLabel, formatJalaliLong, formatJalaliNumeric, formatMoney, formatPercent, formatQuantity } from '@/core/formatting';
 import type { IndexData, MarketData, PriceAdjustment } from '@/core/types';
 import { isComparableAsset } from '@/core/types';
@@ -29,12 +33,21 @@ import { Badge, Button, Card, ConfirmDialog, EmptyState, InfoHint, Notice, Secti
 import { signToneClass } from '../components/displayHelpers';
 import { cn } from '../cn';
 import { AddSymbolDialog } from '../dialogs/AddSymbolDialog';
+import { RiskSection } from './performance/RiskSection';
+import { TradesSection } from './performance/TradesSection';
+
+type PerformanceTab = 'overview' | 'risk' | 'trades';
+
+/** کد رسمی شاخص کل در TSETMC (مرجع بتا، همبستگی و مقایسهٔ هر خرید) */
+const TEDPIX_CODE = MARKET_INDICES.find((i) => i.key === 'tedpix')?.code ?? '32097828799138957';
 
 export function PerformancePage({ model }: { model: PortfolioModel }) {
   const toast = useToast();
   const { refreshAll, busy: refreshBusy } = useMarketRefresh();
+  const { navigate } = useHashRoute();
   const unit = model.portfolio?.settings.displayUnit ?? 'IRT';
   const unitLabel = displayUnitLabel(unit);
+  const [tab, setTab] = useState<PerformanceTab>('overview');
   const [range, setRange] = useState<RangeKey>('3M');
   const [selectedIndices, setSelectedIndices] = useState<string[]>(['32097828799138957', '67130298613737946']);
   const [selectedBenchmarks, setSelectedBenchmarks] = useState<string[] | null>(null);
@@ -91,6 +104,82 @@ export function PerformancePage({ model }: { model: PortfolioModel }) {
   );
 
   const rangeSnapshots = useMemo(() => snapshots.filter((s) => s.date <= endDate && (rangeStart === null || s.date >= rangeStart)), [snapshots, rangeStart, endDate]);
+
+  // دارایی‌هایی که در بازهٔ انتخابی در پرتفوی بوده‌اند (برای قیمت روزانه و تحلیل ریسک هر دارایی)
+  const positionAssetIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const s of rangeSnapshots) for (const p of s.positions) if (p.assetId) ids.add(p.assetId);
+    for (const p of v.positions) if (p.quantity.greaterThan(0)) ids.add(p.assetId);
+    return Array.from(ids).sort();
+  }, [rangeSnapshots, v.positions]);
+  const positionAssetKey = positionAssetIds.join(',');
+
+  const positionMarketDataRaw = useLiveQuery(async (): Promise<Record<string, { rows: MarketData[]; adjs: PriceAdjustment[] }>> => {
+    if (!fromLoad || positionAssetIds.length === 0) return {};
+    const res: Record<string, { rows: MarketData[]; adjs: PriceAdjustment[] }> = {};
+    for (const id of positionAssetIds) {
+      const rows = await db.marketData.where('[assetId+date]').between([id, fromLoad], [id, '9999-12-31']).toArray();
+      const adjs = await db.priceAdjustments.where('assetId').equals(id).toArray();
+      res[id] = { rows, adjs };
+    }
+    return res;
+  }, [fromLoad, endDate, positionAssetKey]);
+  const positionMarketData = useMemo(() => positionMarketDataRaw ?? {}, [positionMarketDataRaw]);
+
+  // تاریخچهٔ کامل شاخص کل از ابتدای اولین معامله/رویداد برای مقایسهٔ بازده هر خرید با شاخص
+  const earliestActivity = useMemo(() => {
+    const dates: string[] = [];
+    for (const t of model.transactions) dates.push(t.transactionDate);
+    for (const s of snapshots) dates.push(s.date);
+    dates.sort();
+    return dates[0] ?? null;
+  }, [model.transactions, snapshots]);
+  const tedpixAllRowsRaw = useLiveQuery(async (): Promise<IndexData[]> => {
+    if (!earliestActivity) return [];
+    return db.indexData.where('[code+date]').between([TEDPIX_CODE, addDaysISO(earliestActivity, -10)], [TEDPIX_CODE, '9999-12-31']).toArray();
+  }, [earliestActivity]);
+  const tedpixAllRows = useMemo(() => tedpixAllRowsRaw ?? [], [tedpixAllRowsRaw]);
+  const tedpixMarketRows = useMemo(() => indexRows.filter((r) => r.code === TEDPIX_CODE && (anchorDate === null || r.date >= anchorDate) && r.date <= endDate), [indexRows, anchorDate, endDate]);
+
+  // ریسک پرتفو: تمرکز، افت سرمایه، نوسان/بتا و ریسک هر دارایی
+  const concentration = useMemo(() => computeConcentration(v, model.assetsById), [v, model.assetsById]);
+  const drawdown = useMemo(() => computeDrawdown(rangeSnapshots), [rangeSnapshots]);
+  const risk = useMemo(() => {
+    const marketRowsByAsset: Record<string, MarketData[]> = {};
+    const adjByAsset: Record<string, PriceAdjustment[]> = {};
+    for (const id of positionAssetIds) {
+      const d = positionMarketData[id];
+      if (!d) continue;
+      marketRowsByAsset[id] = d.rows;
+      adjByAsset[id] = d.adjs;
+    }
+    const adjustedPricesByAsset = buildAdjustedPriceSeriesMap(
+      positionAssetIds.map((id) => ({ id })),
+      marketRowsByAsset,
+      adjByAsset,
+      anchorDate,
+      endDate,
+    );
+    const weights = v.positions
+      .filter((p) => p.quantity.greaterThan(0))
+      .map((p) => ({ assetId: p.assetId, symbol: p.symbol, weight: p.weight }));
+    return computePortfolioRisk({ snapshots: rangeSnapshots, marketRows: tedpixMarketRows, adjustedPricesByAsset, weights }, { marketName: 'شاخص کل' });
+  }, [rangeSnapshots, tedpixMarketRows, positionAssetIds, positionMarketData, anchorDate, endDate, v.positions]);
+
+  // کیفیت معاملات: هر خرید در مقابل شاخص کل، نرخ برد، نسبت برد/باخت و دورهٔ نگهداری (FIFO)
+  const tradeQuality = useMemo(() => {
+    const lookup = buildPriceLookup(Object.values(model.latestMarketData).filter((x): x is MarketData => !!x));
+    return computeTradeQuality({
+      dataset: model.dataset,
+      assetsById: model.assetsById,
+      priceLookup: lookup,
+      benchmarkSeries: indexValueSeries(tedpixAllRows),
+      asOfDate: model.today,
+      benchmarkName: 'شاخص کل',
+    });
+  }, [model.dataset, model.assetsById, model.latestMarketData, tedpixAllRows, model.today]);
+
+  const riskRangeLabel = `${RANGE_LABELS[range]}`;
   const valueSeries = useMemo(() => (rangeSnapshots.length >= 2 ? rangeSnapshots : snapshots.length >= 2 ? snapshots : []).map((s) => ({ date: s.date, value: s.totalPortfolioValue })), [rangeSnapshots, snapshots]);
   const pnlSeries = useMemo(() => (rangeSnapshots.length >= 2 ? rangeSnapshots : snapshots.length >= 2 ? snapshots : []).map((s) => ({ date: s.date, totalPnL: s.totalPnL, realizedPnL: s.realizedPnL })), [rangeSnapshots, snapshots]);
 
@@ -209,12 +298,29 @@ export function PerformancePage({ model }: { model: PortfolioModel }) {
         </Notice>
       ) : null}
 
-      {!hasEnoughHistory ? (
+      {/* زبانه‌های تحلیل عملکرد */}
+      <div className="no-scrollbar -mx-1 overflow-x-auto px-1">
+        <SegmentedControl<PerformanceTab>
+          ariaLabel="بخش‌های تحلیل عملکرد"
+          className="w-full min-w-max sm:w-auto"
+          options={[
+            { value: 'overview', label: <span className="inline-flex items-center gap-1.5"><TrendingUp size={14} /> بازده و مقایسه</span> },
+            { value: 'risk', label: <span className="inline-flex items-center gap-1.5"><Shield size={14} /> ریسک پرتفو</span> },
+            { value: 'trades', label: <span className="inline-flex items-center gap-1.5"><ArrowLeftRight size={14} /> کیفیت معاملات</span> },
+          ]}
+          value={tab}
+          onChange={setTab}
+        />
+      </div>
+
+      {tab === 'trades' ? (
+        <TradesSection quality={tradeQuality} unit={unit} onGoTransactions={() => navigate('transactions')} />
+      ) : !hasEnoughHistory ? (
         <Card>
           <EmptyState
             icon={<LineChart size={22} />}
-            title="برای تحلیل عملکرد به تاریخچهٔ روزانه نیاز است"
-            description="پس از ثبت معاملات و دریافت قیمت‌های روزانه و تاریخچهٔ شاخص‌ها از TSETMC، برای هر روز معاملاتی یک Snapshot ساخته می‌شود و نمودارها، TWR، XIRR و مقایسه با شاخص‌ها در دسترس قرار می‌گیرد. در حالت آفلاین، داده‌های ذخیره‌شدهٔ قبلی نمایش داده می‌شوند."
+            title="برای تحلیل عملکرد و ریسک به تاریخچهٔ روزانه نیاز است"
+            description="پس از ثبت معاملات و دریافت قیمت‌های روزانه و تاریخچهٔ شاخص‌ها از TSETMC، برای هر روز معاملاتی یک Snapshot ساخته می‌شود و نمودارها، TWR، XIRR، ریسک پرتفو و مقایسه با شاخص‌ها در دسترس قرار می‌گیرد. در حالت آفلاین، داده‌های ذخیره‌شدهٔ قبلی نمایش داده می‌شوند."
             action={
               <div className="flex flex-wrap justify-center gap-2">
                 <Button icon={<RefreshCw size={16} className={refreshBusy ? 'animate-spin' : ''} />} loading={refreshBusy} onClick={() => void refreshAll(false)}>
@@ -230,7 +336,7 @@ export function PerformancePage({ model }: { model: PortfolioModel }) {
           <Card className="flex flex-wrap items-center justify-between gap-3 p-3.5">
             <div className="flex items-center gap-2 text-[12.5px] text-ink-500">
               <CalendarRange size={16} className="text-brass-600" />
-              بازهٔ نمایش:
+              بازهٔ تحلیل:
               <span className="num font-semibold text-ink-800">
                 {rangeStart ? `${formatJalaliLong(rangeStart, { withYear: false })} تا ${formatJalaliLong(endDate)}` : `از ابتدا (${formatJalaliLong(firstSnap?.date)}) تا ${formatJalaliLong(endDate)}`}
               </span>
@@ -247,6 +353,18 @@ export function PerformancePage({ model }: { model: PortfolioModel }) {
             </div>
           </Card>
 
+          {tab === 'risk' ? (
+            <RiskSection
+              unit={unit}
+              assetsById={model.assetsById}
+              concentration={concentration}
+              drawdown={drawdown}
+              risk={risk}
+              rangeLabel={riskRangeLabel}
+              tradingDays={rangeSnapshots.length}
+            />
+          ) : (
+            <>
           {/* کارت‌های بازده */}
           <div className="grid gap-3 lg:grid-cols-2">
             <Card className="relative overflow-hidden p-5">
@@ -488,6 +606,8 @@ export function PerformancePage({ model }: { model: PortfolioModel }) {
             <Info size={13} className="mt-1 shrink-0" />
             مقایسه با شاخص‌ها از تاریخچهٔ رسمی شاخص کل و شاخص کل هم‌وزن (TSETMC) و برای نمادهای انتخابی از قیمت پایانی تعدیل‌شده (با اعمال تعدیل‌های رویدادهای شرکتی) استفاده می‌کند. سری پرتفوی از زنجیرهٔ بازده TWR ساخته می‌شود تا واریز و برداشت وجه بازده محسوب نشود.
           </p>
+            </>
+          )}
         </>
       )}
 

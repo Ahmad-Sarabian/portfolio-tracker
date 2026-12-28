@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { formatDecimal, toPersianDigits } from '@/core/formatting';
 import type { CurrencyUnit } from '@/core/types';
@@ -445,6 +445,179 @@ export function CashBalanceChart({
           <Tooltip content={<MoneyTooltip unit={unit} />} cursor={{ stroke: 'rgba(22,36,44,0.18)', strokeDasharray: '3 3' }} />
           <Area type="monotone" dataKey="value" name="مانده نقدی" stroke={color} strokeWidth={2.2} fill={`url(#cb-${gid})`} dot={false} activeDot={{ r: 4, strokeWidth: 0 }} isAnimationActive={false} />
         </AreaChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*                      نمودار افت سرمایه (Drawdown)                  */
+/* ------------------------------------------------------------------ */
+
+function PercentTooltip({ active, payload, label, name, dateLabel = true }: any) {
+  if (!active || !payload || payload.length === 0) return null;
+  return (
+    <div dir="rtl" className="rounded-xl border border-white/10 bg-ink-950/95 px-3 py-2 text-[12px] text-paper shadow-pop">
+      {dateLabel ? <div className="mb-1 text-[11px] text-ink-200">{tooltipDateLabel(String(label))}</div> : null}
+      {payload
+        .filter((p: any) => p.value !== null && p.value !== undefined && !Number.isNaN(p.value))
+        .map((p: any) => (
+          <div key={String(p.dataKey)} className="flex items-center justify-between gap-5">
+            <span className="flex items-center gap-1.5 text-ink-100">
+              <span className="inline-block h-2 w-2 rounded-full" style={{ background: p.color || p.fill || p.stroke }} />
+              {p.name ?? name}
+            </span>
+            <span className="num font-semibold">{Number(p.value) > 0 ? '+' : Number(p.value) < 0 ? '−' : ''}{formatDecimal(Math.abs(Number(p.value)), { maxFractionDigits: 2 })}٪</span>
+          </div>
+        ))}
+    </div>
+  );
+}
+
+export function DrawdownChart({
+  data,
+  height = 230,
+}: {
+  /** نقاط روزانه: تاریخ ISO و افت از سقف به‌صورت کسر (۰ یا منفی، مثلاً −۰٫۱۲) */
+  data: Array<{ date: string; drawdown: number }>;
+  height?: number;
+}) {
+  const gid = useId().replace(/:/g, '');
+  const chartData = data.map((d) => ({ date: d.date, drawdown: d.drawdown * 100 }));
+  const min = chartData.reduce((m, d) => Math.min(m, d.drawdown), 0);
+  const yDomain: [number, number] = [min < 0 ? min * 1.15 : -1, 0];
+  return (
+    <div style={{ width: '100%', height }} dir="ltr">
+      <ResponsiveContainer width="100%" height="100%">
+        <AreaChart data={chartData} margin={{ top: 8, right: 4, left: 4, bottom: 0 }}>
+          <defs>
+            <linearGradient id={`dd-${gid}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={CHART_COLORS.loss} stopOpacity={0.04} />
+              <stop offset="100%" stopColor={CHART_COLORS.loss} stopOpacity={0.34} />
+            </linearGradient>
+          </defs>
+          <CartesianGrid stroke={CHART_COLORS.grid} vertical={false} />
+          <XAxis
+            dataKey="date"
+            tickFormatter={(v) => axisDateTick(String(v))}
+            tick={{ fontSize: 10.5, fill: CHART_COLORS.axis, fontFamily: 'Vazirmatn Variable' }}
+            axisLine={false}
+            tickLine={false}
+            minTickGap={45}
+            tickMargin={8}
+          />
+          <YAxis
+            orientation="right"
+            width={50}
+            domain={yDomain}
+            tickFormatter={(v) => `${toPersianDigits(formatDecimal(Number(v), { maxFractionDigits: 1 }))}٪`}
+            tick={{ fontSize: 10.5, fill: CHART_COLORS.axis, fontFamily: 'Vazirmatn Variable' }}
+            axisLine={false}
+            tickLine={false}
+          />
+          <ReferenceLine y={0} stroke="rgba(22,36,44,0.28)" strokeDasharray="4 4" />
+          <Tooltip content={<PercentTooltip name="افت از سقف" />} cursor={{ stroke: 'rgba(22,36,44,0.18)', strokeDasharray: '3 3' }} />
+          <Area type="monotone" dataKey="drawdown" name="افت از سقف" stroke={CHART_COLORS.loss} strokeWidth={2} fill={`url(#dd-${gid})`} dot={false} activeDot={{ r: 4, strokeWidth: 0 }} isAnimationActive={false} />
+        </AreaChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*          نمودار بازده مازاد هر خرید نسبت به شاخص (میله‌ای)         */
+/* ------------------------------------------------------------------ */
+
+export interface ExcessReturnBar {
+  key: string;
+  symbol: string;
+  /** تاریخ خرید ISO */
+  date: string;
+  /** بازده لات (کسر) */
+  lotReturn: number;
+  /** بازده شاخص مرجع در همان بازه (کسر) */
+  benchReturn: number;
+  /** بازده مازاد = بازده لات − بازده شاخص (کسر) */
+  excess: number;
+}
+
+function ExcessTooltip({ active, payload }: any) {
+  if (!active || !payload || payload.length === 0) return null;
+  const p = payload[0]?.payload as (ExcessReturnBar & { label: string }) | undefined;
+  if (!p) return null;
+  const fmt = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${formatDecimal(Math.abs(v) * 100, { maxFractionDigits: 1 })}٪`;
+  return (
+    <div dir="rtl" className="rounded-xl border border-white/10 bg-ink-950/95 px-3 py-2 text-[12px] text-paper shadow-pop">
+      <div className="mb-1 text-[11px] text-ink-200">
+        {p.symbol} · خرید {tooltipDateLabel(p.date)}
+      </div>
+      <div className="flex items-center justify-between gap-5">
+        <span className="text-ink-100">بازده این خرید</span>
+        <span className="num font-semibold">{fmt(p.lotReturn)}</span>
+      </div>
+      <div className="flex items-center justify-between gap-5">
+        <span className="text-ink-100">بازده شاخص مرجع</span>
+        <span className="num font-semibold">{fmt(p.benchReturn)}</span>
+      </div>
+      <div className="mt-1 flex items-center justify-between gap-5 border-t border-white/10 pt-1">
+        <span className="text-ink-200">بازده مازاد</span>
+        <span className="num font-semibold">{fmt(p.excess)}</span>
+      </div>
+    </div>
+  );
+}
+
+export function ExcessReturnBarsChart({ data }: { data: ExcessReturnBar[] }) {
+  const [hoverKey, setHoverKey] = useState<string | null>(null);
+  if (data.length === 0) return null;
+  const chartData = data.map((d) => ({
+    ...d,
+    label: `${d.symbol} · ${axisDateTick(d.date)}`,
+    excessPct: d.excess * 100,
+  }));
+  const height = Math.max(170, chartData.length * 36 + 28);
+  const hasPos = chartData.some((d) => d.excessPct > 0);
+  const hasNeg = chartData.some((d) => d.excessPct < 0);
+  return (
+    <div style={{ width: '100%', height }} dir="ltr">
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={chartData} layout="vertical" margin={{ top: 4, right: 8, left: 4, bottom: 0 }} barCategoryGap="22%">
+          <CartesianGrid stroke={CHART_COLORS.grid} horizontal={false} />
+          <XAxis
+            type="number"
+            domain={[hasNeg ? 'auto' : 0, hasPos ? 'auto' : 0]}
+            tickFormatter={(v) => `${toPersianDigits(formatDecimal(Number(v), { maxFractionDigits: 1 }))}٪`}
+            tick={{ fontSize: 10.5, fill: CHART_COLORS.axis, fontFamily: 'Vazirmatn Variable' }}
+            axisLine={false}
+            tickLine={false}
+          />
+          <YAxis
+            type="category"
+            dataKey="label"
+            reversed
+            width={140}
+            tick={{ fontSize: 10.5, fill: CHART_COLORS.inkSoft, fontFamily: 'Vazirmatn Variable' }}
+            axisLine={false}
+            tickLine={false}
+          />
+          <ReferenceLine x={0} stroke="rgba(22,36,44,0.35)" />
+          <Tooltip content={<ExcessTooltip />} cursor={{ fill: 'rgba(22,36,44,0.05)' }} />
+          <Bar
+            dataKey="excessPct"
+            name="بازده مازاد"
+            maxBarSize={18}
+            radius={[0, 3, 3, 0]}
+            isAnimationActive={false}
+            onClick={(entry: any) => setHoverKey(entry?.key ?? null)}
+            onMouseEnter={(entry: any) => setHoverKey(entry?.key ?? null)}
+            onMouseLeave={() => setHoverKey(null)}
+          >
+            {chartData.map((d) => {
+              const base = d.excessPct >= 0 ? CHART_COLORS.gain : CHART_COLORS.loss;
+              return <Cell key={d.key} fill={base} fillOpacity={hoverKey === null || hoverKey === d.key ? 1 : 0.35} />;
+            })}
+          </Bar>
+        </BarChart>
       </ResponsiveContainer>
     </div>
   );

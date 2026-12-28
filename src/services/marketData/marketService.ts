@@ -3,6 +3,7 @@ import {
   addAsset,
   applyMarketRefresh,
   getMarketStatus,
+  updateAssetProfile,
   type AssetSeed,
   type MarketRefreshPayload,
 } from '@/db/repositories';
@@ -73,6 +74,24 @@ function mergeStatus(
     lastError: patch.lastError !== undefined ? patch.lastError : base.lastError,
     indexStatus: patch.indexStatus ?? base.indexStatus,
   };
+}
+
+/** دریافت و ذخیرهٔ اطلاعات تکمیلی نماد (صنعت، ISIN) اگر قبلاً ثبت نشده باشد — برای تمرکز صنعت در تحلیل ریسک */
+async function fillAssetProfile(asset: Asset): Promise<void> {
+  if (asset.sector && asset.isin) return;
+  try {
+    const info = await getInstrumentInfo(asset.instrumentId);
+    if (info) {
+      const sector = info.sector ?? asset.sector;
+      const isin = info.isin ?? asset.isin;
+      if (sector !== asset.sector || isin !== asset.isin) {
+        await updateAssetProfile(asset.id, { sector, isin });
+      }
+    }
+  } catch {
+    // دریافت اطلاعات تکمیلی اختیاری است؛ شکست آن نباید جریان اصلی را متوقف کند
+  }
+  await sleep(REQUEST_GAP_MS);
 }
 
 /** دریافت و ذخیرهٔ دادهٔ یک دارایی (قیمت لحظه‌ای، تاریخچهٔ افزایشی و در صورت نیاز تعدیل‌ها) درون payload */
@@ -238,6 +257,7 @@ export async function refreshAllMarketData(
 
   // ۳) دارایی‌ها
   for (const asset of assets) {
+    await fillAssetProfile(asset);
     cur++;
     onProgress?.({ step: 'quote', detail: asset.symbol, current: cur, total: totalUnits });
     const quotePhase = cur;
@@ -350,6 +370,7 @@ export async function refreshAsset(
 ): Promise<RefreshOutcome> {
   const asset = await db.assets.get(assetId);
   if (!asset) return { ok: false, errors: ['دارایی یافت نشد.'], warnings: [], refreshedAssets: 0, savedRows: 0 };
+  await fillAssetProfile(asset);
   const baseStatus = await getMarketStatus();
   const historyStatus = await getHistoryStatusMap();
   const today = todayTehran();
@@ -409,6 +430,7 @@ export async function addSymbolToApp(seed: AssetSeed, opts: { inPortfolio: boole
   const asset = res.value;
   const warnings = [...res.warnings];
   const errors: string[] = [];
+  await fillAssetProfile(asset);
   try {
     const r = await refreshAsset(asset.id, { force: false });
     warnings.push(...r.warnings);
