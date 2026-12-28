@@ -93,7 +93,7 @@ export function PortfolioValueChart({
             domain={['auto', 'auto']}
           />
           <Tooltip content={<MoneyTooltip unit={unit} />} cursor={{ stroke: 'rgba(22,36,44,0.18)', strokeDasharray: '3 3' }} />
-          <Area type="monotone" dataKey="value" name="ارزش پرتفوی" stroke={CHART_COLORS.gain} strokeWidth={2.2} fill={`url(#pv-${gid})`} dot={false} activeDot={{ r: 4, strokeWidth: 0 }} />
+          <Area type="monotone" dataKey="value" name="ارزش پرتفوی" stroke={CHART_COLORS.gain} strokeWidth={2.2} fill={`url(#pv-${gid})`} dot={false} activeDot={{ r: 4, strokeWidth: 0 }} isAnimationActive={false} />
         </AreaChart>
       </ResponsiveContainer>
     </div>
@@ -154,9 +154,9 @@ export function PnlChart({
           <ReferenceLine y={0} stroke="rgba(22,36,44,0.28)" strokeDasharray="4 4" />
           <Tooltip content={<MoneyTooltip unit={unit} signed />} cursor={{ stroke: 'rgba(22,36,44,0.18)', strokeDasharray: '3 3' }} />
           {showRealized ? (
-            <Area type="monotone" dataKey="realizedPnL" name="سود تحقق‌یافته" stroke={CHART_COLORS.brass} strokeWidth={1.6} fill="none" dot={false} strokeDasharray="4 3" />
+            <Area type="monotone" dataKey="realizedPnL" name="سود تحقق‌یافته" stroke={CHART_COLORS.brass} strokeWidth={1.6} fill="none" dot={false} strokeDasharray="4 3" isAnimationActive={false} />
           ) : null}
-          <Area type="monotone" dataKey="totalPnL" name="سود و زیان کل" stroke={color} strokeWidth={2.2} fill={`url(#pnl-${gid})`} dot={false} activeDot={{ r: 4, strokeWidth: 0 }} />
+          <Area type="monotone" dataKey="totalPnL" name="سود و زیان کل" stroke={color} strokeWidth={2.2} fill={`url(#pnl-${gid})`} dot={false} activeDot={{ r: 4, strokeWidth: 0 }} isAnimationActive={false} />
         </AreaChart>
       </ResponsiveContainer>
     </div>

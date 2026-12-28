@@ -287,7 +287,7 @@ export function TransactionsPage({ model }: { model: PortfolioModel }) {
                               <div className="flex items-center">
                                 <IconButton
                                   label="ویرایش معامله"
-                                  className="h-8 w-8"
+                                  className="h-10 w-10 sm:h-8 sm:w-8"
                                   onClick={() => {
                                     setDeleteErr([]);
                                     setTxDialog({ open: true, edit: t });
@@ -298,7 +298,7 @@ export function TransactionsPage({ model }: { model: PortfolioModel }) {
                                 <IconButton
                                   label="حذف معامله"
                                   tone="danger"
-                                  className="h-8 w-8"
+                                  className="h-10 w-10 sm:h-8 sm:w-8"
                                   onClick={() => {
                                     setDeleteErr([]);
                                     setDeletingTx(t);
@@ -428,10 +428,10 @@ export function TransactionsPage({ model }: { model: PortfolioModel }) {
                       {ca.description ? <p className="mt-0.5 text-[11.5px] text-ink-500">{ca.description}</p> : null}
                     </div>
                     <div className="flex shrink-0 items-center">
-                      <IconButton label="ویرایش رویداد" className="h-8 w-8" onClick={() => setCaDialog({ open: true, edit: ca })}>
+                      <IconButton label="ویرایش رویداد" className="h-10 w-10 sm:h-8 sm:w-8" onClick={() => setCaDialog({ open: true, edit: ca })}>
                         <Pencil size={14} />
                       </IconButton>
-                      <IconButton label="حذف رویداد" tone="danger" className="h-8 w-8" onClick={() => setDeletingCa(ca)}>
+                      <IconButton label="حذف رویداد" tone="danger" className="h-10 w-10 sm:h-8 sm:w-8" onClick={() => setDeletingCa(ca)}>
                         <Trash2 size={14} />
                       </IconButton>
                     </div>

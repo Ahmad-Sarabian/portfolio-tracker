@@ -279,7 +279,7 @@ export function CashPage({ model }: { model: PortfolioModel }) {
                       <div className="flex shrink-0 items-center">
                         <IconButton
                           label="ویرایش گردش نقدی"
-                          className="h-8 w-8"
+                          className="h-10 w-10 sm:h-8 sm:w-8"
                           onClick={() => {
                             setDeleteErr([]);
                             setDialog({ open: true, edit: c });
@@ -290,7 +290,7 @@ export function CashPage({ model }: { model: PortfolioModel }) {
                         <IconButton
                           label="حذف گردش نقدی"
                           tone="danger"
-                          className="h-8 w-8"
+                          className="h-10 w-10 sm:h-8 sm:w-8"
                           onClick={() => {
                             setDeleteErr([]);
                             setDeleting(c);

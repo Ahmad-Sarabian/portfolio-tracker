@@ -3,6 +3,7 @@ import {
   useEffect,
   useId,
   useRef,
+  useState,
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
   type ReactNode,
@@ -81,7 +82,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
       aria-label={label}
       title={label}
       className={cn(
-        'inline-flex h-9 w-9 items-center justify-center rounded-xl border border-transparent transition-colors',
+        'inline-flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-xl border border-transparent transition-colors',
         tone === 'default' && 'text-ink-500 hover:bg-ink-900/5 hover:text-ink-900',
         tone === 'danger' && 'text-loss hover:bg-loss-soft',
         tone === 'brass' && 'text-brass-600 hover:bg-brass-100',
@@ -197,10 +198,12 @@ export function Notice({
   tone = 'info',
   children,
   className,
+  role,
 }: {
   tone?: 'info' | 'warning' | 'danger' | 'success';
   children: ReactNode;
   className?: string;
+  role?: 'status' | 'alert';
 }) {
   const styles = {
     info: 'border-ink-200 bg-ink-50 text-ink-700',
@@ -208,7 +211,11 @@ export function Notice({
     danger: 'border-loss/30 bg-loss-soft text-loss-strong',
     success: 'border-gain/25 bg-gain-soft text-gain-strong',
   }[tone];
-  return <div className={cn('flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-[12.5px] leading-6', styles, className)}>{children}</div>;
+  return (
+    <div role={role ?? (tone === 'danger' ? 'alert' : undefined)} className={cn('flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-[12.5px] leading-6', styles, className)}>
+      {children}
+    </div>
+  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -230,6 +237,7 @@ export function Field({
   htmlFor?: string;
   className?: string;
 }) {
+  const errorId = useId();
   return (
     <div className={cn('min-w-0', className)}>
       {label ? (
@@ -239,12 +247,12 @@ export function Field({
       ) : null}
       {children}
       {error ? (
-        <p className="mt-1.5 flex items-start gap-1 text-[12px] leading-5 text-loss">
+        <p id={errorId} role="alert" className="mt-1.5 flex items-start gap-1 text-[12px] leading-5 text-loss-strong">
           <AlertTriangle size={13} className="mt-0.5 shrink-0" />
           <span>{error}</span>
         </p>
       ) : hint ? (
-        <p className="mt-1.5 text-[11.5px] leading-5 text-ink-400">{hint}</p>
+        <p className="mt-1.5 text-[12px] leading-5 text-ink-500">{hint}</p>
       ) : null}
     </div>
   );
@@ -329,17 +337,112 @@ export function SegmentedControl<T extends string>({
 }
 
 export function InfoHint({ text, className }: { text: string; className?: string }) {
+  const id = useId();
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const tipRef = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const [coords, setCoords] = useState<{ left: number; top: number } | null>(null);
+  const closeTimer = useRef<number | null>(null);
+
+  const clearClose = () => {
+    if (closeTimer.current !== null) {
+      window.clearTimeout(closeTimer.current);
+      closeTimer.current = null;
+    }
+  };
+  const scheduleClose = () => {
+    clearClose();
+    closeTimer.current = window.setTimeout(() => setOpen(false), 140);
+  };
+  const openTip = () => {
+    clearClose();
+    setOpen(true);
+  };
+
+  // موقعیت‌دهی Portal: بالای دکمه و هم‌تراز با لبه‌های امن صفحه تا هرگز از ویوپورت بیرون نزند
+  useEffect(() => {
+    if (!open || !btnRef.current || !tipRef.current) return;
+    const compute = () => {
+      const btn = btnRef.current;
+      const tip = tipRef.current;
+      if (!btn || !tip) return;
+      const b = btn.getBoundingClientRect();
+      const vw = document.documentElement.clientWidth;
+      const vh = window.innerHeight;
+      const margin = 8;
+      const tw = Math.min(256, vw - margin * 2);
+      const th = tip.offsetHeight || 80;
+      const center = b.left + b.width / 2;
+      const left = Math.min(Math.max(center - tw / 2, margin), Math.max(margin, vw - tw - margin));
+      let top = b.top - th - margin;
+      if (top < margin) {
+        top = b.bottom + margin;
+        if (top + th > vh - margin) top = Math.max(margin, vh - th - margin);
+      }
+      setCoords({ left, top });
+    };
+    compute();
+    window.addEventListener('resize', compute);
+    window.addEventListener('scroll', compute, true);
+    return () => {
+      window.removeEventListener('resize', compute);
+      window.removeEventListener('scroll', compute, true);
+    };
+  }, [open, text]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (!target) return;
+      if (btnRef.current?.contains(target) || tipRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
+  useEffect(() => () => clearClose(), []);
+
   return (
-    <span className={cn('group relative inline-flex align-middle', className)}>
-      <button type="button" aria-label={text} className="text-ink-300 transition-colors hover:text-ink-600">
+    <span className={cn('inline-flex align-middle', className)}>
+      <button
+        ref={btnRef}
+        type="button"
+        aria-label={text}
+        aria-describedby={open ? id : undefined}
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        onMouseEnter={openTip}
+        onMouseLeave={scheduleClose}
+        className="text-ink-500 transition-colors hover:text-ink-800"
+      >
         <HelpCircle size={14} />
       </button>
-      <span
-        role="tooltip"
-        className="pointer-events-none invisible absolute bottom-full right-1/2 z-40 mb-2 w-64 translate-x-1/2 rounded-xl bg-ink-900 px-3 py-2 text-right text-[11.5px] font-normal leading-5 text-paper opacity-0 shadow-pop transition-opacity group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100"
-      >
-        {text}
-      </span>
+      {open
+        ? createPortal(
+            <div
+              ref={tipRef}
+              id={id}
+              role="tooltip"
+              dir="rtl"
+              onMouseEnter={openTip}
+              onMouseLeave={scheduleClose}
+              style={{ left: coords?.left ?? 0, top: coords?.top ?? 0, width: 'min(16rem, calc(100vw - 1rem))', visibility: coords ? 'visible' : 'hidden' }}
+              className="pointer-events-auto fixed z-[95] rounded-xl bg-ink-900 px-3 py-2 text-right text-[11.5px] font-normal leading-5 text-paper shadow-pop"
+            >
+              {text}
+            </div>,
+            document.body,
+          )
+        : null}
     </span>
   );
 }

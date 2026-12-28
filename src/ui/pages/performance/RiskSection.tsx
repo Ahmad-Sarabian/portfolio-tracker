@@ -145,6 +145,40 @@ export function RiskSection({ unit, assetsById, concentration, drawdown, risk, r
 
   return (
     <div className="space-y-5">
+      {/* خلاصهٔ سه‌خطی: نتیجه‌گیری سریع پیش از جداول و نمودارها */}
+      <Card className="p-4 sm:p-5">
+        <div className="flex items-start gap-2.5">
+          <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-brass-300/70 bg-brass-50 text-brass-700">
+            <Shield size={16} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="text-[13px] font-bold text-ink-900">نگاه سریع به ریسک این بازه</div>
+            <ul className="mt-1 space-y-0.5 text-[12.5px] leading-6 text-ink-700">
+              <li>
+                <span className="font-semibold text-ink-900">افت و بازیابی: </span>
+                {dd.maxDrawdown === null
+                  ? 'برای محاسبهٔ افت سرمایه دادهٔ کافی نیست.'
+                  : dd.maxDrawdown.isZero()
+                    ? 'در این بازه افت محسوسی از سقف ثبت نشده است.'
+                    : `بیشترین افت ${pct(dd.maxDrawdown, { maxFractionDigits: 1 })}${dd.recoveryDate ? ' که بازیابی شده است' : ' که هنوز بازیابی نشده است'}${dd.currentDrawdown !== null && dd.currentDrawdown.lessThan(0) ? `؛ افت فعلی از آخرین سقف ${pct(dd.currentDrawdown, { maxFractionDigits: 1 })}` : ''}.`}
+              </li>
+              <li>
+                <span className="font-semibold text-ink-900">نوسان و بازار: </span>
+                {beta === null
+                  ? `برای بتا و همبستگی با شاخص کل روزهای مشترک کافی نیست (${formatQuantity(String(risk.marketObservations))} از ${formatQuantity(String(MIN_BETA_OBSERVATIONS))} روز).`
+                  : `بتا ${formatDecimal(beta, { maxFractionDigits: 2 })} (${betaLv.label})؛ ${vol !== null ? `نوسان سالانه‌شده ${pct(vol, { maxFractionDigits: 1 })}` : 'نوسان سالانه‌شده با دادهٔ کافی محاسبه نشده'} و همبستگی ${risk.correlation === null ? '—' : formatDecimal(risk.correlation, { maxFractionDigits: 2 })} با شاخص کل.`}
+              </li>
+              <li>
+                <span className="font-semibold text-ink-900">تمرکز سبد: </span>
+                {concentration.hhi === null
+                  ? `برای شاخص تمرکز حداقل ۳ دارایی غیرنقد لازم است (فعلاً ${formatQuantity(String(concentration.assetCount))}).`
+                  : `${concLevel.label} (HHI ${formatDecimal(concentration.hhi, { maxFractionDigits: 2 })}${concentration.effectiveHoldings !== null ? ` ≈ ${formatDecimal(concentration.effectiveHoldings, { maxFractionDigits: 1 })} دارایی مؤثر` : ''})${concentration.largestLabel ? `؛ بزرگ‌ترین وزن ${concentration.largestLabel} ${pct(concentration.largestWeight, { maxFractionDigits: 1 })}` : ''}${concentration.cashWeight.greaterThan(0) ? ` و نقد ${pct(concentration.cashWeight, { maxFractionDigits: 1 })}` : ''}.`}
+              </li>
+            </ul>
+          </div>
+        </div>
+      </Card>
+
       {/* خلاصهٔ ریسک */}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard
@@ -190,7 +224,7 @@ export function RiskSection({ unit, assetsById, concentration, drawdown, risk, r
             ) : (
               <>
                 {formatDecimal(concentration.effectiveHoldings, { maxFractionDigits: 1 })}
-                <span className="mr-1.5 text-[13px] font-semibold text-ink-500">دارایی مؤثر</span>
+                <span className="mr-1.5 whitespace-nowrap text-[12px] font-semibold text-ink-500">دارایی مؤثر</span>
               </>
             )
           }
@@ -273,44 +307,64 @@ export function RiskSection({ unit, assetsById, concentration, drawdown, risk, r
             </span>
           </Notice>
         ) : null}
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
           {[
             { label: 'نوسان سالانه‌شده', value: pct(vol, { maxFractionDigits: 1 }), hint: 'انحراف معیار بازده روزانه × √۲۵۲' },
-            { label: 'نوسان پایین‌سوی سالانه', value: pct(risk.downsideVolatility, { maxFractionDigits: 1 }), hint: 'فقط از بازده‌های منفی' },
-            { label: 'بتا نسبت به شاخص کل', value: beta === null ? '—' : formatDecimal(beta, { maxFractionDigits: 2 }), hint: 'حساسیت به حرکت بازار' },
-            { label: 'همبستگی با شاخص کل', value: risk.correlation === null ? '—' : formatDecimal(risk.correlation, { maxFractionDigits: 2 }), hint: 'بین −۱ و +۱' },
-            { label: 'ضریب تعیین R²', value: pct(risk.rSquared, { maxFractionDigits: 1 }), hint: 'سهم حرکت پرتفو که با بازار توضیح داده می‌شود' },
-            {
-              label: 'بازده مازاد (آلفای ساده)',
-              value: pct(risk.alphaVsMarket, { signed: true, maxFractionDigits: 2 }),
-              hint: 'بازده پرتفو − بتا × بازده شاخص کل در روزهای مشترک (بدون نرخ بدون ریسک)',
-              tone: risk.alphaVsMarket === null ? 'text-ink-400' : signToneClass(decToString(risk.alphaVsMarket)),
-            },
+            { label: 'بتا نسبت به شاخص', value: beta === null ? '—' : formatDecimal(beta, { maxFractionDigits: 2 }), hint: 'حساسیت به حرکت بازار' },
+            { label: 'همبستگی با شاخص', value: risk.correlation === null ? '—' : formatDecimal(risk.correlation, { maxFractionDigits: 2 }), hint: 'بین −۱ و +۱' },
           ].map((it) => (
-            <div key={it.label} className="rounded-2xl border border-paper-line bg-paper-soft/70 px-3 py-2.5">
-              <div className="flex items-center gap-1 text-[11px] leading-4 text-ink-400">
+            <div key={it.label} className="rounded-2xl border border-paper-line bg-paper-soft/70 px-2.5 py-2.5 sm:px-3">
+              <div className="flex items-start gap-1 text-[11px] leading-4 text-ink-500">
                 <span>{it.label}</span>
                 <InfoHint text={it.hint} />
               </div>
-              <div className={cn('num mt-1 text-[16px] font-extrabold', it.tone ?? (it.value === '—' ? 'text-ink-400' : 'text-ink-900'))}>{it.value}</div>
+              <div className={cn('num mt-1 text-[15px] font-extrabold sm:text-[16px]', it.value === '—' ? 'text-ink-400' : 'text-ink-900')}>{it.value}</div>
             </div>
           ))}
         </div>
-        <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[11.5px] text-ink-500">
-          <span>
-            بازده پرتفو در روزهای مشترک: <span className={cn('num font-semibold', risk.periodReturn === null ? 'text-ink-400' : signToneClass(decToString(risk.periodReturn)))}>{pct(risk.periodReturn, { signed: true })}</span>
-          </span>
-          <span>
-            بازده شاخص کل در همان روزها:{' '}
-            <span className={cn('num font-semibold', risk.periodReturnMarket === null ? 'text-ink-400' : signToneClass(decToString(risk.periodReturnMarket)))}>{pct(risk.periodReturnMarket, { signed: true })}</span>
-          </span>
-          <span>
-            روزهای بازده معتبر پرتفو: <span className="num font-semibold text-ink-700">{formatQuantity(String(risk.returnObservations))}</span>
-          </span>
-          <span>
-            روزهای مشترک با شاخص: <span className="num font-semibold text-ink-700">{formatQuantity(String(risk.marketObservations))}</span>
-          </span>
-        </div>
+        <details className="group mt-3 rounded-2xl border border-paper-line bg-paper-soft/50 px-3.5 py-2.5">
+          <summary className="cursor-pointer list-none text-[12px] font-semibold text-ink-600 marker:hidden hover:text-ink-900">
+            <span className="inline-flex items-center gap-1.5">
+              جزئیات بیشتر (نوسان پایین‌سو، R²، آلفا و بازده مشترک)
+              <span className="text-ink-400 transition-transform group-open:rotate-180">▾</span>
+            </span>
+          </summary>
+          <div className="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+            {[
+              { label: 'نوسان پایین‌سوی سالانه', value: pct(risk.downsideVolatility, { maxFractionDigits: 1 }), hint: 'فقط از بازده‌های منفی' },
+              { label: 'ضریب تعیین R²', value: pct(risk.rSquared, { maxFractionDigits: 1 }), hint: 'سهم حرکت پرتفو که با بازار توضیح داده می‌شود' },
+              {
+                label: 'بازده مازاد (آلفای ساده)',
+                value: pct(risk.alphaVsMarket, { signed: true, maxFractionDigits: 2 }),
+                hint: 'بازده پرتفو − بتا × بازده شاخص کل در روزهای مشترک (بدون نرخ بدون ریسک)',
+                tone: risk.alphaVsMarket === null ? 'text-ink-400' : signToneClass(decToString(risk.alphaVsMarket)),
+              },
+            ].map((it) => (
+              <div key={it.label} className="rounded-2xl border border-paper-line bg-white/70 px-3 py-2.5">
+                <div className="flex items-center gap-1 text-[11px] leading-4 text-ink-500">
+                  <span>{it.label}</span>
+                  <InfoHint text={it.hint} />
+                </div>
+                <div className={cn('num mt-1 text-[15px] font-extrabold', it.tone ?? (it.value === '—' ? 'text-ink-400' : 'text-ink-900'))}>{it.value}</div>
+              </div>
+            ))}
+          </div>
+          <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 border-t border-paper-line/70 pt-2.5 text-[12px] text-ink-600">
+            <span>
+              بازده پرتفو در روزهای مشترک: <span className={cn('num font-semibold', risk.periodReturn === null ? 'text-ink-400' : signToneClass(decToString(risk.periodReturn)))}>{pct(risk.periodReturn, { signed: true })}</span>
+            </span>
+            <span>
+              بازده شاخص کل در همان روزها:{' '}
+              <span className={cn('num font-semibold', risk.periodReturnMarket === null ? 'text-ink-400' : signToneClass(decToString(risk.periodReturnMarket)))}>{pct(risk.periodReturnMarket, { signed: true })}</span>
+            </span>
+            <span>
+              روزهای بازده معتبر پرتفو: <span className="num font-semibold text-ink-700">{formatQuantity(String(risk.returnObservations))}</span>
+            </span>
+            <span>
+              روزهای مشترک با شاخص: <span className="num font-semibold text-ink-700">{formatQuantity(String(risk.marketObservations))}</span>
+            </span>
+          </div>
+        </details>
       </Card>
 
       {/* تمرکز و توزیع */}
@@ -385,32 +439,61 @@ export function RiskSection({ unit, assetsById, concentration, drawdown, risk, r
         {risk.assets.length === 0 ? (
           <EmptyState icon={<BarChart3 size={20} />} title="دارایی فعالی برای تحلیل ریسک وجود ندارد" />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[700px] border-collapse text-right text-[12.5px]">
-              <thead>
-                <tr className="border-b border-paper-line text-[11.5px] text-ink-500">
-                  <th className="px-3 py-2 font-semibold">نماد</th>
-                  <th className="px-3 py-2 font-semibold">وزن در پرتفوی</th>
-                  <th className="px-3 py-2 font-semibold">نوسان سالانه‌شده</th>
-                  <th className="px-3 py-2 font-semibold">بتا</th>
-                  <th className="px-3 py-2 font-semibold">همبستگی</th>
-                  <th className="px-3 py-2 font-semibold">روزهای داده</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-paper-line/60">
-                {risk.assets.map((a) => (
-                  <tr key={a.assetId} className="num">
-                    <td className="px-3 py-2 font-bold text-ink-900">{a.symbol}</td>
-                    <td className="px-3 py-2 text-ink-700">{pct(a.weight, { maxFractionDigits: 1 })}</td>
-                    <td className="px-3 py-2 text-ink-700">{a.volatility === null ? <span className="text-ink-400">دادهٔ کافی نیست</span> : pct(a.volatility, { maxFractionDigits: 1 })}</td>
-                    <td className={cn('px-3 py-2 font-semibold', a.beta === null ? 'text-ink-400' : 'text-ink-800')}>{a.beta === null ? '—' : formatDecimal(a.beta, { maxFractionDigits: 2 })}</td>
-                    <td className="px-3 py-2 text-ink-700">{a.correlation === null ? '—' : formatDecimal(a.correlation, { maxFractionDigits: 2 })}</td>
-                    <td className="px-3 py-2 text-ink-500">{formatQuantity(String(a.observations))}</td>
+          <>
+            {/* موبایل: کارت برای هر دارایی به‌جای اسکرول افقی جدول */}
+            <ul className="divide-y divide-paper-line/70 sm:hidden">
+              {risk.assets.map((a) => (
+                <li key={a.assetId} className="py-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-ink-900">{a.symbol}</span>
+                    <span className="num text-[12px] text-ink-600">وزن {pct(a.weight, { maxFractionDigits: 1 })}</span>
+                  </div>
+                  <dl className="mt-2 grid grid-cols-3 gap-2 text-[11.5px]">
+                    <div className="rounded-xl bg-paper-soft/70 px-2.5 py-1.5">
+                      <dt className="text-ink-500">نوسان</dt>
+                      <dd className="num mt-0.5 font-bold text-ink-800">{a.volatility === null ? <span className="font-normal text-ink-400">دادهٔ کافی نیست</span> : pct(a.volatility, { maxFractionDigits: 1 })}</dd>
+                    </div>
+                    <div className="rounded-xl bg-paper-soft/70 px-2.5 py-1.5">
+                      <dt className="text-ink-500">بتا</dt>
+                      <dd className={cn('num mt-0.5 font-bold', a.beta === null ? 'text-ink-400' : 'text-ink-800')}>{a.beta === null ? '—' : formatDecimal(a.beta, { maxFractionDigits: 2 })}</dd>
+                    </div>
+                    <div className="rounded-xl bg-paper-soft/70 px-2.5 py-1.5">
+                      <dt className="text-ink-500">همبستگی</dt>
+                      <dd className="num mt-0.5 font-bold text-ink-800">{a.correlation === null ? '—' : formatDecimal(a.correlation, { maxFractionDigits: 2 })}</dd>
+                    </div>
+                  </dl>
+                  <div className="mt-1.5 text-[11px] text-ink-500">روزهای داده: {formatQuantity(String(a.observations))}</div>
+                </li>
+              ))}
+            </ul>
+            {/* دسکتاپ/تبلت: جدول کامل */}
+            <div className="hidden overflow-x-auto sm:block">
+              <table className="w-full min-w-[700px] border-collapse text-right text-[12.5px]">
+                <thead>
+                  <tr className="border-b border-paper-line text-[11.5px] text-ink-500">
+                    <th className="px-3 py-2 font-semibold">نماد</th>
+                    <th className="px-3 py-2 font-semibold">وزن در پرتفوی</th>
+                    <th className="px-3 py-2 font-semibold">نوسان سالانه‌شده</th>
+                    <th className="px-3 py-2 font-semibold">بتا</th>
+                    <th className="px-3 py-2 font-semibold">همبستگی</th>
+                    <th className="px-3 py-2 font-semibold">روزهای داده</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-paper-line/60">
+                  {risk.assets.map((a) => (
+                    <tr key={a.assetId} className="num">
+                      <td className="px-3 py-2 font-bold text-ink-900">{a.symbol}</td>
+                      <td className="px-3 py-2 text-ink-700">{pct(a.weight, { maxFractionDigits: 1 })}</td>
+                      <td className="px-3 py-2 text-ink-700">{a.volatility === null ? <span className="text-ink-400">دادهٔ کافی نیست</span> : pct(a.volatility, { maxFractionDigits: 1 })}</td>
+                      <td className={cn('px-3 py-2 font-semibold', a.beta === null ? 'text-ink-400' : 'text-ink-800')}>{a.beta === null ? '—' : formatDecimal(a.beta, { maxFractionDigits: 2 })}</td>
+                      <td className="px-3 py-2 text-ink-700">{a.correlation === null ? '—' : formatDecimal(a.correlation, { maxFractionDigits: 2 })}</td>
+                      <td className="px-3 py-2 text-ink-500">{formatQuantity(String(a.observations))}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
         <p className="mt-3 text-[11.5px] leading-6 text-ink-400">
           برای نوسان هر دارایی حداقل {formatQuantity(String(MIN_VOLATILITY_OBSERVATIONS))} روز و برای بتا و همبستگی حداقل {formatQuantity(String(MIN_BETA_OBSERVATIONS))} روز بازده مشترک با شاخص کل لازم است.

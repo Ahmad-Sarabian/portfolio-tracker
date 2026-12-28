@@ -189,7 +189,50 @@ export function TradesSection({ quality: q, unit, onGoTransactions }: TradesSect
             ) : undefined
           }
         />
-        <div className="overflow-x-auto">
+        {/* موبایل: کارت هر خرید */}
+        <ul className="divide-y divide-paper-line/70 sm:hidden">
+          {visibleLots.map((l) => (
+            <li key={l.txId} className="py-3">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="font-bold text-ink-900">{l.symbol}</div>
+                  <div className="num text-[11px] text-ink-500">
+                    {formatJalaliNumeric(l.buyDate)}
+                    {l.soldQuantity.greaterThan(0) ? ` · فروش ${formatQuantity(decToString(l.soldQuantity))} از ${formatQuantity(decToString(l.boughtQuantity))}` : ` · ${formatQuantity(decToString(l.boughtQuantity))} واحد`}
+                  </div>
+                </div>
+                <Badge tone={STATUS_TONE[l.status]}>{lotStatusLabel(l.status)}</Badge>
+              </div>
+              <div className="mt-2 grid grid-cols-3 gap-2 text-[11.5px]">
+                <div className="rounded-xl bg-paper-soft/70 px-2.5 py-1.5">
+                  <div className="text-ink-500">بازده خرید</div>
+                  <div className={cn('num mt-0.5 font-bold', l.returnPct === null ? 'text-ink-400' : signToneClass(decToString(l.returnPct)))}>{pct(l.returnPct, { signed: true })}</div>
+                </div>
+                <div className="rounded-xl bg-paper-soft/70 px-2.5 py-1.5">
+                  <div className="text-ink-500">بازده شاخص</div>
+                  <div className="num mt-0.5 font-bold text-ink-700">{pct(l.benchmarkReturnPct, { signed: true })}</div>
+                </div>
+                <div className="rounded-xl bg-paper-soft/70 px-2.5 py-1.5">
+                  <div className="text-ink-500">بازده مازاد</div>
+                  <div className={cn('num mt-0.5 font-bold', l.excessReturnPct === null ? 'text-ink-400' : signToneClass(decToString(l.excessReturnPct)))}>{pct(l.excessReturnPct, { signed: true })}</div>
+                </div>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11.5px] text-ink-600">
+                <span>
+                  بهای تمام‌شده: <span className="num font-semibold text-ink-800">{formatMoney(decToString(l.totalCost), unit)}</span>
+                </span>
+                <span>
+                  سود/زیان:{' '}
+                  <span className={cn('num font-semibold', l.pnl === null ? 'text-ink-400' : signToneClass(decToString(l.pnl)))}>{l.pnl === null ? 'بدون قیمت' : formatMoney(decToString(l.pnl), unit, { signed: true })}</span>
+                </span>
+                <span>
+                  نگهداری: <span className="num font-semibold text-ink-800">{l.holdingDays === null ? '—' : `${formatQuantity(String(l.holdingDays))} روز`}</span>
+                </span>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <div className="hidden overflow-x-auto sm:block">
           <table className="w-full min-w-[860px] border-collapse text-right text-[12.5px]">
             <thead>
               <tr className="border-b border-paper-line text-[11.5px] text-ink-500">
@@ -255,35 +298,68 @@ export function TradesSection({ quality: q, unit, onGoTransactions }: TradesSect
             description="با ثبت فروش، سود یا زیان محقق‌شده، بازده هر خرید و نرخ برد فروش‌ها این‌جا نمایش داده می‌شود."
           />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] border-collapse text-right text-[12.5px]">
-              <thead>
-                <tr className="border-b border-paper-line text-[11.5px] text-ink-500">
-                  <th className="px-3 py-2 font-semibold">نماد و تاریخ فروش</th>
-                  <th className="px-3 py-2 font-semibold">تعداد</th>
-                  <th className="px-3 py-2 font-semibold">خالص دریافتی</th>
-                  <th className="px-3 py-2 font-semibold">بهای تمام‌شده</th>
-                  <th className="px-3 py-2 font-semibold">سود / زیان محقق‌شده</th>
-                  <th className="px-3 py-2 font-semibold">بازده فروش</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-paper-line/60">
-                {visibleSells.map((s) => (
-                  <tr key={s.txId} className="num">
-                    <td className="px-3 py-2.5">
+          <>
+            {/* موبایل: کارت هر فروش */}
+            <ul className="divide-y divide-paper-line/70 sm:hidden">
+              {visibleSells.map((s) => (
+                <li key={s.txId} className="py-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
                       <div className="font-bold text-ink-900">{s.symbol}</div>
-                      <div className="text-[11px] font-normal text-ink-400">{formatJalaliNumeric(s.date)}</div>
-                    </td>
-                    <td className="px-3 py-2.5 text-ink-700">{formatQuantity(decToString(s.quantity))}</td>
-                    <td className="px-3 py-2.5 text-ink-700">{formatMoney(decToString(s.proceeds), unit)}</td>
-                    <td className="px-3 py-2.5 text-ink-700">{formatMoney(decToString(s.costOfSold), unit)}</td>
-                    <td className={cn('px-3 py-2.5 font-semibold', signToneClass(decToString(s.realizedPnL)))}>{formatMoney(decToString(s.realizedPnL), unit, { signed: true })}</td>
-                    <td className={cn('px-3 py-2.5 font-bold', s.returnPct === null ? 'text-ink-400' : signToneClass(decToString(s.returnPct)))}>{pct(s.returnPct, { signed: true })}</td>
+                      <div className="num text-[11px] text-ink-500">{formatJalaliNumeric(s.date)}</div>
+                    </div>
+                    <div className="text-left">
+                      <div className={cn('num text-[13px] font-bold', signToneClass(decToString(s.realizedPnL)))}>{formatMoney(decToString(s.realizedPnL), unit, { signed: true })}</div>
+                      <div className={cn('num text-[11.5px] font-semibold', s.returnPct === null ? 'text-ink-400' : signToneClass(decToString(s.returnPct)))}>{pct(s.returnPct, { signed: true })}</div>
+                    </div>
+                  </div>
+                  <div className="mt-2 grid grid-cols-3 gap-2 text-[11.5px]">
+                    <div className="rounded-xl bg-paper-soft/70 px-2.5 py-1.5">
+                      <div className="text-ink-500">تعداد</div>
+                      <div className="num mt-0.5 font-bold text-ink-800">{formatQuantity(decToString(s.quantity))}</div>
+                    </div>
+                    <div className="rounded-xl bg-paper-soft/70 px-2.5 py-1.5">
+                      <div className="text-ink-500">خالص دریافتی</div>
+                      <div className="num mt-0.5 font-bold text-ink-800">{formatMoney(decToString(s.proceeds), unit)}</div>
+                    </div>
+                    <div className="rounded-xl bg-paper-soft/70 px-2.5 py-1.5">
+                      <div className="text-ink-500">بهای تمام‌شده</div>
+                      <div className="num mt-0.5 font-bold text-ink-800">{formatMoney(decToString(s.costOfSold), unit)}</div>
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <div className="hidden overflow-x-auto sm:block">
+              <table className="w-full min-w-[760px] border-collapse text-right text-[12.5px]">
+                <thead>
+                  <tr className="border-b border-paper-line text-[11.5px] text-ink-500">
+                    <th className="px-3 py-2 font-semibold">نماد و تاریخ فروش</th>
+                    <th className="px-3 py-2 font-semibold">تعداد</th>
+                    <th className="px-3 py-2 font-semibold">خالص دریافتی</th>
+                    <th className="px-3 py-2 font-semibold">بهای تمام‌شده</th>
+                    <th className="px-3 py-2 font-semibold">سود / زیان محقق‌شده</th>
+                    <th className="px-3 py-2 font-semibold">بازده فروش</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-paper-line/60">
+                  {visibleSells.map((s) => (
+                    <tr key={s.txId} className="num">
+                      <td className="px-3 py-2.5">
+                        <div className="font-bold text-ink-900">{s.symbol}</div>
+                        <div className="text-[11px] font-normal text-ink-500">{formatJalaliNumeric(s.date)}</div>
+                      </td>
+                      <td className="px-3 py-2.5 text-ink-700">{formatQuantity(decToString(s.quantity))}</td>
+                      <td className="px-3 py-2.5 text-ink-700">{formatMoney(decToString(s.proceeds), unit)}</td>
+                      <td className="px-3 py-2.5 text-ink-700">{formatMoney(decToString(s.costOfSold), unit)}</td>
+                      <td className={cn('px-3 py-2.5 font-semibold', signToneClass(decToString(s.realizedPnL)))}>{formatMoney(decToString(s.realizedPnL), unit, { signed: true })}</td>
+                      <td className={cn('px-3 py-2.5 font-bold', s.returnPct === null ? 'text-ink-400' : signToneClass(decToString(s.returnPct)))}>{pct(s.returnPct, { signed: true })}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
         {q.totalSells > 0 ? (
           <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[11.5px] text-ink-500">

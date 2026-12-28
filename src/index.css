@@ -73,7 +73,7 @@
   }
 
   .input-base {
-    @apply w-full rounded-xl border border-paper-line bg-white px-3.5 py-2.5 text-[15px] text-ink-900 placeholder:text-ink-300 transition-colors focus:border-brass-400 focus:outline-none focus:ring-2 focus:ring-brass-200 disabled:opacity-60;
+    @apply w-full rounded-xl border border-paper-line bg-white px-3.5 py-2.5 text-[15px] text-ink-900 placeholder:text-ink-400 transition-colors focus:border-brass-400 focus:outline-none focus:ring-2 focus:ring-brass-200 disabled:opacity-60;
   }
 
   .glass-line {

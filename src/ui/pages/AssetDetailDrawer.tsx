@@ -377,10 +377,10 @@ export function AssetDetailDrawer({ assetId, model, onClose }: { assetId: string
                       {ca.description ? <div className="mt-0.5 text-[11.5px] text-ink-500">{ca.description}</div> : null}
                     </div>
                     <div className="flex shrink-0 items-center">
-                      <IconButton label="ویرایش رویداد" onClick={() => setCaDialog({ open: true, edit: ca })} className="h-8 w-8">
+                      <IconButton label="ویرایش رویداد" onClick={() => setCaDialog({ open: true, edit: ca })} className="h-10 w-10 sm:h-8 sm:w-8">
                         <Pencil size={14} />
                       </IconButton>
-                      <IconButton label="حذف رویداد" tone="danger" onClick={() => setDeletingCa(ca)} className="h-8 w-8">
+                      <IconButton label="حذف رویداد" tone="danger" onClick={() => setDeletingCa(ca)} className="h-10 w-10 sm:h-8 sm:w-8">
                         <Trash2 size={14} />
                       </IconButton>
                     </div>
