@@ -77,25 +77,27 @@ export function PortfolioPage({ model }: { model: PortfolioModel }) {
       {/* خلاصه */}
       <section className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         {summary.map((s) => (
-          <Card key={s.label} className="px-4 py-3.5">
-            <div className="text-[11.5px] text-ink-400">{s.label}</div>
-            <div className={cn('num mt-1 text-[15.5px] font-extrabold sm:text-[17px]', s.tone)}>{s.value}</div>
+          <Card key={s.label} className="min-w-0 px-3 py-3 sm:px-4 sm:py-3.5">
+            <div className="text-[11px] leading-4 text-ink-500 sm:text-[11.5px]">{s.label}</div>
+            <div className={cn('num mt-1 text-[13px] font-extrabold leading-6 min-[380px]:text-[14.5px] sm:text-[17px]', s.tone)}>{s.value}</div>
           </Card>
         ))}
       </section>
 
       {/* نوار ابزار */}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[180px] flex-1">
+        <div className="relative w-full sm:min-w-[180px] sm:flex-1">
           <TextInput value={query} onChange={(e) => setQuery(e.target.value)} placeholder="جست‌وجوی نماد در پرتفوی…" className="pl-9" aria-label="جست‌وجوی نماد" />
           <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
         </div>
-        <Button variant="secondary" icon={<CalendarCog size={16} />} onClick={() => setCaOpen(true)} disabled={model.assets.filter((a) => a.inPortfolio).length === 0}>
-          رویداد شرکتی
-        </Button>
-        <Button icon={<Plus size={16} />} onClick={() => setAddOpen(true)}>
-          افزودن نماد
-        </Button>
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
+          <Button variant="secondary" icon={<CalendarCog size={16} />} onClick={() => setCaOpen(true)} disabled={model.assets.filter((a) => a.inPortfolio).length === 0}>
+            رویداد شرکتی
+          </Button>
+          <Button icon={<Plus size={16} />} onClick={() => setAddOpen(true)}>
+            افزودن نماد
+          </Button>
+        </div>
       </div>
 
       {/* جدول دسکتاپ */}
@@ -232,43 +234,43 @@ export function PortfolioPage({ model }: { model: PortfolioModel }) {
           rows.map(({ asset, valuation: p }) => {
             const active = !!p && p.quantity.greaterThan(0);
             return (
-              <button key={asset.id} type="button" onClick={() => openDrawer(asset.id)} className="card block w-full p-4 text-right transition-colors active:bg-paper-soft">
+              <button key={asset.id} type="button" onClick={() => openDrawer(asset.id)} className="card block w-full p-3.5 text-right transition-colors active:bg-paper-soft sm:p-4">
                 <div className="flex items-start gap-3">
                   <SymbolAvatar symbol={asset.symbol} />
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-ink-900">{asset.symbol}</span>
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="font-bold leading-6 text-ink-900">{asset.symbol}</span>
                       {active && p ? (
-                        <span className="num text-[15px] font-extrabold text-ink-900">{formatMoney(decToString(p.marketValue), unit)}</span>
+                        <span className="num whitespace-nowrap text-[15px] font-extrabold leading-6 text-ink-900">{formatMoney(decToString(p.marketValue), unit)}</span>
                       ) : (
                         <Badge tone="outline">بدون موجودی</Badge>
                       )}
                     </div>
-                    <div className="truncate text-[11.5px] text-ink-400">{asset.name}</div>
+                    <div className="truncate text-[11.5px] text-ink-500">{asset.name}</div>
                   </div>
                 </div>
                 {active && p ? (
                   <>
-                    <div className="mt-3 grid grid-cols-3 gap-2 text-[11px]">
-                      <div className="rounded-xl bg-paper-soft px-2.5 py-2">
-                        <div className="text-ink-400">تعداد</div>
-                        <div className="num mt-0.5 font-bold text-ink-800">{formatQuantity(decToString(p.quantity))}</div>
+                    <div className="mt-3 grid grid-cols-3 gap-1.5 text-[11px] sm:gap-2">
+                      <div className="min-w-0 rounded-xl bg-paper-soft px-2 py-2 sm:px-2.5">
+                        <div className="text-[10.5px] text-ink-500">تعداد</div>
+                        <div className="num mt-0.5 truncate font-bold text-ink-800">{formatQuantity(decToString(p.quantity))}</div>
                       </div>
-                      <div className="rounded-xl bg-paper-soft px-2.5 py-2">
-                        <div className="text-ink-400">میانگین خرید</div>
-                        <div className="num mt-0.5 font-bold text-ink-800">{formatPrice(decToString(p.avgCost), unit)}</div>
+                      <div className="min-w-0 rounded-xl bg-paper-soft px-2 py-2 sm:px-2.5">
+                        <div className="text-[10.5px] text-ink-500">میانگین خرید</div>
+                        <div className="num mt-0.5 truncate font-bold text-ink-800">{formatPrice(decToString(p.avgCost), unit)}</div>
                       </div>
-                      <div className="rounded-xl bg-paper-soft px-2.5 py-2">
-                        <div className="text-ink-400">قیمت روز</div>
-                        <div className="num mt-0.5 font-bold text-ink-800">{p.isPriced ? formatPrice(decToString(p.price!), unit) : '—'}</div>
+                      <div className="min-w-0 rounded-xl bg-paper-soft px-2 py-2 sm:px-2.5">
+                        <div className="text-[10.5px] text-ink-500">قیمت روز</div>
+                        <div className="num mt-0.5 truncate font-bold text-ink-800">{p.isPriced ? formatPrice(decToString(p.price!), unit) : '—'}</div>
                       </div>
                     </div>
-                    <div className="mt-2.5 flex items-center justify-between gap-2 text-[12px]">
+                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[12px]">
                       <div className="flex items-center gap-1.5">
                         <PriceFreshnessBadge freshness={p.freshness} />
                         <span className="num text-ink-500">وزن {formatPercent(p.weight)}</span>
                       </div>
-                      <div className={cn('num font-bold', p.isPriced ? signToneClass(decToString(p.unrealizedPnL)) : 'text-ink-400')}>
+                      <div className={cn('num whitespace-nowrap font-bold', p.isPriced ? signToneClass(decToString(p.unrealizedPnL)) : 'text-ink-400')}>
                         {p.isPriced ? (
                           <>
                             {formatMoney(decToString(p.unrealizedPnL), unit, { signed: true })} <span className="text-[11px]">({formatPercent(p.unrealizedPnLPercent, { signed: true })})</span>

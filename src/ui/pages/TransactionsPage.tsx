@@ -102,9 +102,10 @@ export function TransactionsPage({ model }: { model: PortfolioModel }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="space-y-3">
         <SegmentedControl<Tab>
           ariaLabel="بخش"
+          className="w-full sm:w-auto"
           options={[
             { value: 'transactions', label: `معاملات (${formatQuantity(String(model.transactions.length))})` },
             { value: 'actions', label: `رویدادهای شرکتی (${formatQuantity(String(actions.length))})` },
@@ -113,7 +114,7 @@ export function TransactionsPage({ model }: { model: PortfolioModel }) {
           onChange={setTab}
         />
         {tab === 'transactions' ? (
-          <div className="flex flex-wrap gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
             <Button icon={<ArrowUpRight size={16} />} onClick={() => openNewTx('buy')}>
               ثبت خرید
             </Button>
@@ -131,9 +132,9 @@ export function TransactionsPage({ model }: { model: PortfolioModel }) {
       {tab === 'transactions' ? (
         <>
           {/* فیلترها */}
-          <Card className="p-3.5">
+          <Card className="p-3 sm:p-3.5">
             <div className="flex flex-wrap items-center gap-2">
-              <Select value={assetFilter} onChange={(e) => setAssetFilter(e.target.value)} wrapperClassName="min-w-[150px] flex-1 sm:max-w-[220px]" aria-label="فیلتر نماد">
+              <Select value={assetFilter} onChange={(e) => setAssetFilter(e.target.value)} wrapperClassName="w-full sm:min-w-[150px] sm:flex-1 sm:max-w-[220px]" aria-label="فیلتر نماد">
                 <option value="all">همهٔ نمادها</option>
                 {txAssets.map((a) => (
                   <option key={a.id} value={a.id}>
@@ -141,37 +142,39 @@ export function TransactionsPage({ model }: { model: PortfolioModel }) {
                   </option>
                 ))}
               </Select>
-              <SegmentedControl<TypeFilter>
-                ariaLabel="فیلتر نوع معامله"
-                size="sm"
-                options={[
-                  { value: 'all', label: 'همه' },
-                  { value: 'buy', label: 'خرید' },
-                  { value: 'sell', label: 'فروش' },
-                ]}
-                value={typeFilter}
-                onChange={setTypeFilter}
-              />
-              <Button
-                variant={filtersOpen || fromDate || toDate ? 'dark' : 'secondary'}
-                size="sm"
-                icon={<Filter size={14} />}
-                onClick={() => setFiltersOpen((o) => !o)}
-                className="sm:hidden"
-              >
-                فیلتر تاریخ
-              </Button>
+              <div className="flex flex-1 items-center justify-between gap-2 sm:flex-none">
+                <SegmentedControl<TypeFilter>
+                  ariaLabel="فیلتر نوع معامله"
+                  size="sm"
+                  options={[
+                    { value: 'all', label: 'همه' },
+                    { value: 'buy', label: 'خرید' },
+                    { value: 'sell', label: 'فروش' },
+                  ]}
+                  value={typeFilter}
+                  onChange={setTypeFilter}
+                />
+                <Button
+                  variant={filtersOpen || fromDate || toDate ? 'dark' : 'secondary'}
+                  size="sm"
+                  icon={<Filter size={14} />}
+                  onClick={() => setFiltersOpen((o) => !o)}
+                  className="sm:hidden"
+                >
+                  فیلتر تاریخ
+                </Button>
+              </div>
               {activeFilters > 0 ? (
-                <Button variant="ghost" size="sm" icon={<RotateCcw size={14} />} onClick={clearFilters}>
+                <Button variant="ghost" size="sm" icon={<RotateCcw size={14} />} onClick={clearFilters} className="w-full justify-center sm:w-auto">
                   پاک کردن فیلترها
                 </Button>
               ) : null}
             </div>
-            <div className={cn('mt-3 grid gap-2.5 border-t border-paper-line/70 pt-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end', filtersOpen ? 'grid' : 'hidden sm:grid')}>
+            <div className={cn('mt-3 gap-2.5 border-t border-paper-line/70 pt-3 sm:grid sm:grid-cols-[1fr_1fr_auto] sm:items-end', filtersOpen ? 'grid' : 'hidden')}>
               <Field label="از تاریخ (شمسی)">
                 <JalaliDatePicker value={fromDate || model.today} onChange={(iso) => setFromDate(iso === model.today && !fromDate ? '' : iso)} maxDate={model.today} />
                 {fromDate ? (
-                  <button type="button" className="mt-1 inline-flex items-center gap-1 text-[11px] text-ink-400 hover:text-loss" onClick={() => setFromDate('')}>
+                  <button type="button" className="mt-1 inline-flex items-center gap-1 text-[11px] text-ink-500 hover:text-loss" onClick={() => setFromDate('')}>
                     <X size={11} /> حذف تاریخ شروع (فعلاً {formatJalaliNumeric(fromDate)})
                   </button>
                 ) : null}
@@ -179,7 +182,7 @@ export function TransactionsPage({ model }: { model: PortfolioModel }) {
               <Field label="تا تاریخ (شمسی)">
                 <JalaliDatePicker value={toDate || model.today} onChange={(iso) => setToDate(iso === model.today && !toDate ? '' : iso)} maxDate={model.today} />
                 {toDate ? (
-                  <button type="button" className="mt-1 inline-flex items-center gap-1 text-[11px] text-ink-400 hover:text-loss" onClick={() => setToDate('')}>
+                  <button type="button" className="mt-1 inline-flex items-center gap-1 text-[11px] text-ink-500 hover:text-loss" onClick={() => setToDate('')}>
                     <X size={11} /> حذف تاریخ پایان (فعلاً {formatJalaliNumeric(toDate)})
                   </button>
                 ) : null}
@@ -191,24 +194,24 @@ export function TransactionsPage({ model }: { model: PortfolioModel }) {
           </Card>
 
           {/* خلاصهٔ فیلتر */}
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-            <Card className="px-3.5 py-3">
-              <div className="text-[11.5px] text-ink-400">معاملات نمایش‌داده‌شده</div>
+          <div className="grid grid-cols-2 gap-2 sm:gap-2.5 sm:grid-cols-4">
+            <Card className="min-w-0 px-3 py-2.5 sm:px-3.5 sm:py-3">
+              <div className="text-[11px] leading-4 text-ink-500 sm:text-[11.5px]">معاملات نمایش‌داده‌شده</div>
               <div className="num mt-0.5 text-[14px] font-bold text-ink-900">
-                {formatQuantity(String(summary.count))} <span className="text-[11px] font-normal text-ink-400">({formatQuantity(String(summary.buyCount))} خرید · {formatQuantity(String(summary.sellCount))} فروش)</span>
+                {formatQuantity(String(summary.count))} <span className="text-[11px] font-normal text-ink-500">({formatQuantity(String(summary.buyCount))} خرید · {formatQuantity(String(summary.sellCount))} فروش)</span>
               </div>
             </Card>
-            <Card className="px-3.5 py-3">
-              <div className="text-[11.5px] text-ink-400">مجموع خرید (با کارمزد)</div>
-              <div className="num mt-0.5 text-[14px] font-bold text-ink-900">{formatMoney(decToString(summary.buyAmount), unit, { withUnit: true })}</div>
+            <Card className="min-w-0 px-3 py-2.5 sm:px-3.5 sm:py-3">
+              <div className="text-[11px] leading-4 text-ink-500 sm:text-[11.5px]">مجموع خرید (با کارمزد)</div>
+              <div className="num mt-0.5 text-[13px] font-bold text-ink-900 min-[380px]:text-[14px]">{formatMoney(decToString(summary.buyAmount), unit, { withUnit: true })}</div>
             </Card>
-            <Card className="px-3.5 py-3">
-              <div className="text-[11.5px] text-ink-400">مجموع فروش (خالص)</div>
-              <div className="num mt-0.5 text-[14px] font-bold text-ink-900">{formatMoney(decToString(summary.sellAmount), unit, { withUnit: true })}</div>
+            <Card className="min-w-0 px-3 py-2.5 sm:px-3.5 sm:py-3">
+              <div className="text-[11px] leading-4 text-ink-500 sm:text-[11.5px]">مجموع فروش (خالص)</div>
+              <div className="num mt-0.5 text-[13px] font-bold text-ink-900 min-[380px]:text-[14px]">{formatMoney(decToString(summary.sellAmount), unit, { withUnit: true })}</div>
             </Card>
-            <Card className="px-3.5 py-3">
-              <div className="text-[11.5px] text-ink-400">مجموع کارمزدها</div>
-              <div className="num mt-0.5 text-[14px] font-bold text-ink-900">{formatMoney(decToString(summary.commission), unit, { withUnit: true })}</div>
+            <Card className="min-w-0 px-3 py-2.5 sm:px-3.5 sm:py-3">
+              <div className="text-[11px] leading-4 text-ink-500 sm:text-[11.5px]">مجموع کارمزدها</div>
+              <div className="num mt-0.5 text-[13px] font-bold text-ink-900 min-[380px]:text-[14px]">{formatMoney(decToString(summary.commission), unit, { withUnit: true })}</div>
             </Card>
           </div>
 
@@ -327,30 +330,33 @@ export function TransactionsPage({ model }: { model: PortfolioModel }) {
                       <div className="flex items-start gap-2.5">
                         <SymbolAvatar symbol={asset?.symbol ?? '؟'} size="sm" />
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <span className="font-bold text-ink-900">{asset?.symbol ?? '—'}</span>
                             <Badge tone={isBuy ? 'gain' : 'loss'}>{TX_TYPE_LABELS[t.transactionType]}</Badge>
                           </div>
-                          <div className="num mt-0.5 text-[11.5px] text-ink-400">{formatJalaliLong(t.transactionDate, { withWeekday: true })}</div>
+                          <div className="num mt-0.5 text-[11.5px] text-ink-500">{formatJalaliLong(t.transactionDate, { withWeekday: true })}</div>
                         </div>
-                        <div className="text-left">
-                          <div className={cn('num text-[13.5px] font-extrabold', isBuy ? 'text-loss' : 'text-gain')}>{formatMoney(decToString(net.abs()), unit)}</div>
-                          <div className="text-[10.5px] text-ink-400">{unitLabel}</div>
+                        <div className="shrink-0 text-left">
+                          <div className={cn('num whitespace-nowrap text-[14px] font-extrabold', isBuy ? 'text-loss' : 'text-gain')}>{formatMoney(decToString(net.abs()), unit)}</div>
+                          <div className="text-[10.5px] text-ink-500">{unitLabel}</div>
                         </div>
                       </div>
-                      <div className="num mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-paper-soft px-3 py-2 text-[11.5px] text-ink-600">
-                        <span>
-                          تعداد: <strong className="text-ink-800">{formatQuantity(t.quantity)}</strong>
-                        </span>
-                        <span>
-                          قیمت واحد: <strong className="text-ink-800">{formatPrice(t.price, unit)}</strong>
-                        </span>
-                        <span>
-                          کارمزد: <strong className="text-ink-800">{t.commission && t.commission !== '0' ? formatMoney(t.commission, unit) : '۰'}</strong>
-                        </span>
+                      <div className="num mt-2.5 grid grid-cols-3 gap-2 rounded-xl bg-paper-soft px-2.5 py-2 text-[10.5px] text-ink-500">
+                        <div>
+                          <div>تعداد</div>
+                          <div className="mt-0.5 text-[12px] font-bold text-ink-800">{formatQuantity(t.quantity)}</div>
+                        </div>
+                        <div>
+                          <div>قیمت واحد</div>
+                          <div className="mt-0.5 text-[12px] font-bold text-ink-800">{formatPrice(t.price, unit)}</div>
+                        </div>
+                        <div>
+                          <div>کارمزد</div>
+                          <div className="mt-0.5 text-[12px] font-bold text-ink-800">{t.commission && t.commission !== '0' ? formatMoney(t.commission, unit) : '۰'}</div>
+                        </div>
                       </div>
                       {t.description ? <p className="mt-1.5 text-[11.5px] text-ink-500">{t.description}</p> : null}
-                      <div className="mt-2 flex justify-end gap-1.5">
+                      <div className="mt-1.5 flex justify-end gap-1">
                         <Button
                           variant="ghost"
                           size="sm"

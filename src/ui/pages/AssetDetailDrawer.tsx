@@ -296,7 +296,7 @@ export function AssetDetailDrawer({ assetId, model, onClose }: { assetId: string
             {!asset.inPortfolio ? <p className="mt-2 text-[11.5px] text-ink-400">ثبت قیمت دستی فقط برای دارایی‌های پرتفوی مجاز است.</p> : null}
             {priceOpen && asset.inPortfolio ? (
               <form onSubmit={submitManualPrice} className="mt-3 space-y-3 border-t border-paper-line/70 pt-3">
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2">
                   <Field label="تاریخ قیمت (شمسی)">
                     <JalaliDatePicker value={priceDate} onChange={setPriceDate} maxDate={model.today} />
                   </Field>

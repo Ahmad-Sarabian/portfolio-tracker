@@ -143,8 +143,8 @@ export function DashboardPage({ model }: { model: PortfolioModel }) {
         </div>
       ) : null}
 
-      {/* اقدامات سریع */}
-      <div className="flex flex-wrap gap-2">
+      {/* اقدامات سریع: در موبایل دو ستونهٔ تمام‌عرض */}
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
         <Button icon={<Plus size={16} />} onClick={() => setDialog({ kind: 'tx', type: 'buy' })}>
           ثبت خرید
         </Button>

@@ -84,7 +84,7 @@ export function TradesSection({ quality: q, unit, onGoTransactions }: TradesSect
   return (
     <div className="space-y-5">
       {/* خلاصهٔ کیفیت */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-3 xl:grid-cols-5">
         <MetricCard
           icon={<Target size={16} />}
           title="نرخ برد فروش‌ها"
@@ -144,6 +144,7 @@ export function TradesSection({ quality: q, unit, onGoTransactions }: TradesSect
               ? 'هنوز خریدی به‌طور کامل فروخته نشده است'
               : `برنده‌ها: ${q.avgHoldingDaysWinners === null ? '—' : `${formatDecimal(q.avgHoldingDaysWinners, { maxFractionDigits: 0 })} روز`} · بازنده‌ها: ${q.avgHoldingDaysLosers === null ? '—' : `${formatDecimal(q.avgHoldingDaysLosers, { maxFractionDigits: 0 })} روز`} · میانه: ${q.medianHoldingDays === null ? '—' : `${formatDecimal(q.medianHoldingDays, { maxFractionDigits: 0 })} روز`}`
           }
+          className="col-span-2 sm:col-span-1"
         />
       </div>
 

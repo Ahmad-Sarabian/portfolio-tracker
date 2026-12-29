@@ -88,22 +88,22 @@ export function CashPage({ model }: { model: PortfolioModel }) {
   return (
     <div className="space-y-5">
       {/* کارت موجودی نقد */}
-      <section className="ink-pattern relative overflow-hidden rounded-3xl p-5 text-paper shadow-lift sm:p-6">
+      <section className="ink-pattern relative overflow-hidden rounded-3xl p-4 text-paper shadow-lift sm:p-6">
         <div className="pointer-events-none absolute -left-14 -top-16 h-48 w-48 rounded-full border border-white/10" />
         <div className="relative">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <div className="text-[12.5px] text-brass-200/90">موجودی نقد پرتفوی</div>
-              <div className={cn('num mt-1 text-[30px] font-extrabold leading-tight sm:text-[36px]', cash.isNegative() ? 'text-[#ffc4bd]' : 'text-paper')}>
+            <div className="min-w-0">
+              <div className="text-[12px] text-brass-200/90 sm:text-[12.5px]">موجودی نقد پرتفوی</div>
+              <div className={cn('num mt-1 whitespace-nowrap text-[28px] font-extrabold leading-tight min-[380px]:text-[30px] sm:text-[36px]', cash.isNegative() ? 'text-[#ffc4bd]' : 'text-paper')}>
                 {formatMoney(decToString(cash), unit, { maxFractionDigits: 0 })}
-                <span className="mr-2 text-[13px] font-normal text-paper/60">{unitLabel}</span>
+                <span className="mr-2 text-[12.5px] font-normal text-paper/60 sm:text-[13px]">{unitLabel}</span>
               </div>
             </div>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="brass" icon={<Plus size={16} />} onClick={() => openDialog('deposit')}>
+            <div className="flex w-full gap-2 min-[420px]:w-auto">
+              <Button variant="brass" icon={<Plus size={16} />} onClick={() => openDialog('deposit')} className="flex-1 min-[420px]:flex-none">
                 واریز وجه
               </Button>
-              <Button variant="dark" icon={<ArrowUpRight size={16} />} onClick={() => openDialog('withdrawal')} className="border-white/20">
+              <Button variant="dark" icon={<ArrowUpRight size={16} />} onClick={() => openDialog('withdrawal')} className="flex-1 border-white/20 min-[420px]:flex-none">
                 برداشت وجه
               </Button>
             </div>
@@ -115,39 +115,33 @@ export function CashPage({ model }: { model: PortfolioModel }) {
             </div>
           ) : null}
 
-          <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-            <div className="rounded-2xl border border-white/10 bg-white/[0.05] px-3 py-2.5">
-              <div className="text-[11px] text-paper/55">مجموع واریزها و موجودی اولیهٔ مثبت</div>
-              <div className="num mt-1 text-[14px] font-bold text-paper">{formatMoney(decToString(flows.deposits), unit, { withUnit: true })}</div>
+          <div className="mt-4 grid grid-cols-2 gap-2 sm:gap-2.5 sm:grid-cols-4">
+            <div className="min-w-0 rounded-2xl border border-white/10 bg-white/[0.05] px-2.5 py-2.5 sm:px-3">
+              <div className="text-[10.5px] leading-4 text-paper/55 sm:text-[11px]">مجموع واریزها و موجودی اولیهٔ مثبت</div>
+              <div className="num mt-1 text-[13px] font-bold text-paper min-[380px]:text-[14px]">{formatMoney(decToString(flows.deposits), unit, { withUnit: true })}</div>
             </div>
-            <div className="rounded-2xl border border-white/10 bg-white/[0.05] px-3 py-2.5">
-              <div className="text-[11px] text-paper/55">مجموع برداشت‌ها</div>
-              <div className="num mt-1 text-[14px] font-bold text-paper">{formatMoney(decToString(flows.withdrawals), unit, { withUnit: true })}</div>
+            <div className="min-w-0 rounded-2xl border border-white/10 bg-white/[0.05] px-2.5 py-2.5 sm:px-3">
+              <div className="text-[10.5px] leading-4 text-paper/55 sm:text-[11px]">مجموع برداشت‌ها</div>
+              <div className="num mt-1 text-[13px] font-bold text-paper min-[380px]:text-[14px]">{formatMoney(decToString(flows.withdrawals), unit, { withUnit: true })}</div>
             </div>
-            <div className="rounded-2xl border border-white/10 bg-white/[0.05] px-3 py-2.5">
-              <div className="text-[11px] text-paper/55">سرمایهٔ خالص ورودی</div>
-              <div className="num mt-1 text-[14px] font-bold text-paper">{formatMoney(decToString(flows.net), unit, { withUnit: true })}</div>
+            <div className="min-w-0 rounded-2xl border border-white/10 bg-white/[0.05] px-2.5 py-2.5 sm:px-3">
+              <div className="text-[10.5px] leading-4 text-paper/55 sm:text-[11px]">سرمایهٔ خالص ورودی</div>
+              <div className="num mt-1 text-[13px] font-bold text-paper min-[380px]:text-[14px]">{formatMoney(decToString(flows.net), unit, { withUnit: true })}</div>
             </div>
-            <div className="rounded-2xl border border-white/10 bg-white/[0.05] px-3 py-2.5">
-              <div className="text-[11px] text-paper/55">سودهای نقدی دریافت‌شده</div>
-              <div className="num mt-1 text-[14px] font-bold text-paper">{formatMoney(decToString(model.state.dividendsReceived), unit, { withUnit: true })}</div>
+            <div className="min-w-0 rounded-2xl border border-white/10 bg-white/[0.05] px-2.5 py-2.5 sm:px-3">
+              <div className="text-[10.5px] leading-4 text-paper/55 sm:text-[11px]">سودهای نقدی دریافت‌شده</div>
+              <div className="num mt-1 text-[13px] font-bold text-paper min-[380px]:text-[14px]">{formatMoney(decToString(model.state.dividendsReceived), unit, { withUnit: true })}</div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* اقدامات */}
-      <div className="flex flex-wrap gap-2">
-        <Button variant="secondary" icon={<ArrowDownLeft size={16} />} onClick={() => openDialog('deposit')}>
-          واریز وجه
-        </Button>
-        <Button variant="secondary" icon={<ArrowUpRight size={16} />} onClick={() => openDialog('withdrawal')}>
-          برداشت وجه
-        </Button>
-        <Button variant="secondary" icon={<HandCoins size={16} />} onClick={() => openDialog('dividend')}>
+      {/* اقدامات: در موبایل دو ستونه (واریز و برداشت درون کارت بالا هستند) */}
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+        <Button variant="secondary" icon={<HandCoins size={16} />} onClick={() => openDialog('dividend')} className="min-w-0">
           دریافت سود نقدی
         </Button>
-        <Button variant="secondary" icon={<Scale size={16} />} onClick={() => openDialog('initial_balance')}>
+        <Button variant="secondary" icon={<Scale size={16} />} onClick={() => openDialog('initial_balance')} className="min-w-0">
           اصلاح موجودی اولیه
         </Button>
       </div>

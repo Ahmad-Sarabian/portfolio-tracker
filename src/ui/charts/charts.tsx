@@ -1,9 +1,26 @@
-import { useId, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { formatDecimal, toPersianDigits } from '@/core/formatting';
 import type { CurrencyUnit } from '@/core/types';
-import { axisAmountTick, axisDateTick, rialToChartNumber, tooltipAmount, tooltipDateLabel } from './chartUtils';
+import { axisDateTick, buildAmountAxis, niceLinearAxis, rialToChartNumber, tooltipAmount, tooltipDateLabel } from './chartUtils';
 import { CHART_COLORS } from './palette';
+import { useIsNarrow } from '../hooks/useMediaQuery';
+
+/** حداقل/حداکثر یک سری عددی (با نادیده گرفتن مقادیر نامعتبر) */
+function extent(values: Array<number | null | undefined>): { min: number; max: number } {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const v of values) {
+    if (v === null || v === undefined || !Number.isFinite(v)) continue;
+    if (v < min) min = v;
+    if (v > max) max = v;
+  }
+  if (!Number.isFinite(min) || !Number.isFinite(max)) return { min: 0, max: 1 };
+  return { min, max };
+}
+
+const AXIS_FONT = { fontSize: 10.5, fill: CHART_COLORS.axis, fontFamily: 'Vazirmatn Variable' };
+const AXIS_FONT_X = { fontSize: 10, fill: CHART_COLORS.axis, fontFamily: 'Vazirmatn Variable' };
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -62,7 +79,12 @@ export function PortfolioValueChart({
   height?: number;
 }) {
   const gid = useId().replace(/:/g, '');
-  const chartData = data.map((d) => ({ date: d.date, value: rialToChartNumber(d.value, unit) }));
+  const narrow = useIsNarrow();
+  const chartData = useMemo(() => data.map((d) => ({ date: d.date, value: rialToChartNumber(d.value, unit) })), [data, unit]);
+  const axis = useMemo(() => {
+    const ext = extent(chartData.map((d) => d.value));
+    return buildAmountAxis(ext.min, ext.max, narrow ? 4 : 5);
+  }, [chartData, narrow]);
   return (
     <div style={{ width: '100%', height }} dir="ltr">
       <ResponsiveContainer width="100%" height="100%">
@@ -77,20 +99,23 @@ export function PortfolioValueChart({
           <XAxis
             dataKey="date"
             tickFormatter={(v) => axisDateTick(String(v))}
-            tick={{ fontSize: 10.5, fill: CHART_COLORS.axis, fontFamily: 'Vazirmatn Variable' }}
+            tick={AXIS_FONT_X}
             axisLine={false}
             tickLine={false}
-            minTickGap={45}
+            minTickGap={narrow ? 56 : 45}
             tickMargin={8}
+            interval="preserveStartEnd"
           />
           <YAxis
             orientation="right"
-            width={56}
-            tickFormatter={(v) => axisAmountTick(Number(v), unit)}
-            tick={{ fontSize: 10.5, fill: CHART_COLORS.axis, fontFamily: 'Vazirmatn Variable' }}
+            width={62}
+            ticks={axis.ticks}
+            domain={axis.domain}
+            tickFormatter={(v) => axis.format(Number(v))}
+            tick={AXIS_FONT}
             axisLine={false}
             tickLine={false}
-            domain={['auto', 'auto']}
+            interval={0}
           />
           <Tooltip content={<MoneyTooltip unit={unit} />} cursor={{ stroke: 'rgba(22,36,44,0.18)', strokeDasharray: '3 3' }} />
           <Area type="monotone" dataKey="value" name="ارزش پرتفوی" stroke={CHART_COLORS.gain} strokeWidth={2.2} fill={`url(#pv-${gid})`} dot={false} activeDot={{ r: 4, strokeWidth: 0 }} isAnimationActive={false} />
@@ -116,13 +141,27 @@ export function PnlChart({
   showRealized?: boolean;
 }) {
   const gid = useId().replace(/:/g, '');
-  const chartData = data.map((d) => ({
-    date: d.date,
-    totalPnL: rialToChartNumber(d.totalPnL, unit),
-    realizedPnL: d.realizedPnL !== undefined ? rialToChartNumber(d.realizedPnL, unit) : undefined,
-  }));
+  const narrow = useIsNarrow();
+  const chartData = useMemo(
+    () =>
+      data.map((d) => ({
+        date: d.date,
+        totalPnL: rialToChartNumber(d.totalPnL, unit),
+        realizedPnL: d.realizedPnL !== undefined ? rialToChartNumber(d.realizedPnL, unit) : undefined,
+      })),
+    [data, unit],
+  );
   const last = chartData.length > 0 ? chartData[chartData.length - 1].totalPnL : 0;
   const color = last >= 0 ? CHART_COLORS.gain : CHART_COLORS.loss;
+  const axis = useMemo(() => {
+    const vals: Array<number | undefined> = [0];
+    for (const d of chartData) {
+      vals.push(d.totalPnL);
+      if (d.realizedPnL !== undefined) vals.push(d.realizedPnL);
+    }
+    const ext = extent(vals);
+    return buildAmountAxis(ext.min, ext.max, narrow ? 4 : 5);
+  }, [chartData, narrow]);
   return (
     <div style={{ width: '100%', height }} dir="ltr">
       <ResponsiveContainer width="100%" height="100%">
@@ -137,19 +176,23 @@ export function PnlChart({
           <XAxis
             dataKey="date"
             tickFormatter={(v) => axisDateTick(String(v))}
-            tick={{ fontSize: 10.5, fill: CHART_COLORS.axis, fontFamily: 'Vazirmatn Variable' }}
+            tick={AXIS_FONT_X}
             axisLine={false}
             tickLine={false}
-            minTickGap={45}
+            minTickGap={narrow ? 56 : 45}
             tickMargin={8}
+            interval="preserveStartEnd"
           />
           <YAxis
             orientation="right"
-            width={56}
-            tickFormatter={(v) => axisAmountTick(Number(v), unit)}
-            tick={{ fontSize: 10.5, fill: CHART_COLORS.axis, fontFamily: 'Vazirmatn Variable' }}
+            width={62}
+            ticks={axis.ticks}
+            domain={axis.domain}
+            tickFormatter={(v) => axis.format(Number(v))}
+            tick={AXIS_FONT}
             axisLine={false}
             tickLine={false}
+            interval={0}
           />
           <ReferenceLine y={0} stroke="rgba(22,36,44,0.28)" strokeDasharray="4 4" />
           <Tooltip content={<MoneyTooltip unit={unit} signed />} cursor={{ stroke: 'rgba(22,36,44,0.18)', strokeDasharray: '3 3' }} />
@@ -251,7 +294,9 @@ export interface ComparisonSeries {
 }
 
 export function ComparisonChart({ series, height = 300 }: { series: ComparisonSeries[]; height?: number }) {
+  const narrow = useIsNarrow();
   const byDate = new Map<string, Record<string, number | string>>();
+  const allValues: number[] = [];
   for (const s of series) {
     for (const p of s.points) {
       let row = byDate.get(p.date);
@@ -260,10 +305,14 @@ export function ComparisonChart({ series, height = 300 }: { series: ComparisonSe
         byDate.set(p.date, row);
       }
       row[s.key] = p.value;
+      allValues.push(p.value);
     }
   }
   const chartData = Array.from(byDate.values()).sort((a, b) => (String(a.date) < String(b.date) ? -1 : 1));
   if (chartData.length === 0) return null;
+  const ext = extent(allValues);
+  const axis = niceLinearAxis(Math.min(ext.min, 100), Math.max(ext.max, 100), narrow ? 4 : 5);
+  const formatTick = (v: number) => toPersianDigits(formatDecimal(Number(v), { maxFractionDigits: axis.decimals }));
   return (
     <div style={{ width: '100%', height }} dir="ltr">
       <ResponsiveContainer width="100%" height="100%">
@@ -272,20 +321,23 @@ export function ComparisonChart({ series, height = 300 }: { series: ComparisonSe
           <XAxis
             dataKey="date"
             tickFormatter={(v) => axisDateTick(String(v))}
-            tick={{ fontSize: 10.5, fill: CHART_COLORS.axis, fontFamily: 'Vazirmatn Variable' }}
+            tick={AXIS_FONT_X}
             axisLine={false}
             tickLine={false}
-            minTickGap={45}
+            minTickGap={narrow ? 56 : 45}
             tickMargin={8}
+            interval="preserveStartEnd"
           />
           <YAxis
             orientation="right"
-            width={44}
-            tickFormatter={(v) => toPersianDigits(formatDecimal(Number(v), { maxFractionDigits: 0 }))}
-            tick={{ fontSize: 10.5, fill: CHART_COLORS.axis, fontFamily: 'Vazirmatn Variable' }}
+            width={narrow ? 34 : 44}
+            ticks={axis.ticks}
+            domain={axis.domain}
+            tickFormatter={formatTick}
+            tick={AXIS_FONT}
             axisLine={false}
             tickLine={false}
-            domain={['auto', 'auto']}
+            interval={0}
           />
           <ReferenceLine y={100} stroke="rgba(22,36,44,0.25)" strokeDasharray="4 4" />
           <Tooltip content={<IndexTooltip />} cursor={{ stroke: 'rgba(22,36,44,0.18)', strokeDasharray: '3 3' }} />
@@ -353,13 +405,23 @@ export function CashFlowBarsChart({
   unit: CurrencyUnit;
   height?: number;
 }) {
-  const chartData = data.map((d) => {
-    const inflow = rialToChartNumber(d.inflow, unit);
-    const outflow = rialToChartNumber(d.outflow, unit);
-    return { date: d.date, inflow, outflow: outflow > 0 ? -outflow : 0, net: inflow - outflow };
-  });
+  const narrow = useIsNarrow();
+  const chartData = useMemo(
+    () =>
+      data.map((d) => {
+        const inflow = rialToChartNumber(d.inflow, unit);
+        const outflow = rialToChartNumber(d.outflow, unit);
+        return { date: d.date, inflow, outflow: outflow > 0 ? -outflow : 0, net: inflow - outflow };
+      }),
+    [data, unit],
+  );
   const hasNeg = chartData.some((d) => d.outflow < 0);
   const hasPos = chartData.some((d) => d.inflow > 0);
+  const axis = useMemo(() => {
+    const vals = chartData.flatMap((d) => [d.inflow, d.outflow]);
+    const ext = extent(vals);
+    return buildAmountAxis(hasNeg ? ext.min : 0, hasPos ? Math.max(ext.max, 0) : 0, narrow ? 4 : 5);
+  }, [chartData, hasNeg, hasPos, narrow]);
   return (
     <div style={{ width: '100%', height }} dir="ltr">
       <ResponsiveContainer width="100%" height="100%">
@@ -368,20 +430,23 @@ export function CashFlowBarsChart({
           <XAxis
             dataKey="date"
             tickFormatter={(v) => axisDateTick(String(v))}
-            tick={{ fontSize: 10.5, fill: CHART_COLORS.axis, fontFamily: 'Vazirmatn Variable' }}
+            tick={AXIS_FONT_X}
             axisLine={false}
             tickLine={false}
-            minTickGap={35}
+            minTickGap={narrow ? 46 : 35}
             tickMargin={8}
+            interval="preserveStartEnd"
           />
           <YAxis
             orientation="right"
-            width={56}
-            tickFormatter={(v) => axisAmountTick(Number(v), unit)}
-            tick={{ fontSize: 10.5, fill: CHART_COLORS.axis, fontFamily: 'Vazirmatn Variable' }}
+            width={62}
+            ticks={axis.ticks}
+            domain={axis.domain}
+            tickFormatter={(v) => axis.format(Number(v))}
+            tick={AXIS_FONT}
             axisLine={false}
             tickLine={false}
-            domain={[hasNeg ? 'auto' : 0, hasPos ? 'auto' : 0]}
+            interval={0}
           />
           <ReferenceLine y={0} stroke="rgba(22,36,44,0.35)" />
           <Tooltip content={<CashFlowTooltip unit={unit} />} cursor={{ fill: 'rgba(22,36,44,0.05)' }} />
@@ -408,10 +473,15 @@ export function CashBalanceChart({
   height?: number;
 }) {
   const gid = useId().replace(/:/g, '');
-  const chartData = data.map((d) => ({ date: d.date, value: rialToChartNumber(d.value, unit) }));
+  const narrow = useIsNarrow();
+  const chartData = useMemo(() => data.map((d) => ({ date: d.date, value: rialToChartNumber(d.value, unit) })), [data, unit]);
   const hasNeg = chartData.some((d) => d.value < 0);
   const last = chartData.length > 0 ? chartData[chartData.length - 1].value : 0;
   const color = last < 0 || (hasNeg && last <= 0) ? CHART_COLORS.loss : CHART_COLORS.navy;
+  const axis = useMemo(() => {
+    const ext = extent(chartData.map((d) => d.value));
+    return buildAmountAxis(hasNeg ? ext.min : Math.min(0, ext.min), ext.max, narrow ? 4 : 5);
+  }, [chartData, hasNeg, narrow]);
   return (
     <div style={{ width: '100%', height }} dir="ltr">
       <ResponsiveContainer width="100%" height="100%">
@@ -426,20 +496,23 @@ export function CashBalanceChart({
           <XAxis
             dataKey="date"
             tickFormatter={(v) => axisDateTick(String(v))}
-            tick={{ fontSize: 10.5, fill: CHART_COLORS.axis, fontFamily: 'Vazirmatn Variable' }}
+            tick={AXIS_FONT_X}
             axisLine={false}
             tickLine={false}
-            minTickGap={45}
+            minTickGap={narrow ? 56 : 45}
             tickMargin={8}
+            interval="preserveStartEnd"
           />
           <YAxis
             orientation="right"
-            width={56}
-            tickFormatter={(v) => axisAmountTick(Number(v), unit)}
-            tick={{ fontSize: 10.5, fill: CHART_COLORS.axis, fontFamily: 'Vazirmatn Variable' }}
+            width={62}
+            ticks={axis.ticks}
+            domain={axis.domain}
+            tickFormatter={(v) => axis.format(Number(v))}
+            tick={AXIS_FONT}
             axisLine={false}
             tickLine={false}
-            domain={hasNeg ? ['auto', 'auto'] : [0, 'auto']}
+            interval={0}
           />
           <ReferenceLine y={0} stroke="rgba(22,36,44,0.28)" strokeDasharray="4 4" />
           <Tooltip content={<MoneyTooltip unit={unit} />} cursor={{ stroke: 'rgba(22,36,44,0.18)', strokeDasharray: '3 3' }} />
@@ -483,9 +556,11 @@ export function DrawdownChart({
   height?: number;
 }) {
   const gid = useId().replace(/:/g, '');
-  const chartData = data.map((d) => ({ date: d.date, drawdown: d.drawdown * 100 }));
+  const narrow = useIsNarrow();
+  const chartData = useMemo(() => data.map((d) => ({ date: d.date, drawdown: d.drawdown * 100 })), [data]);
   const min = chartData.reduce((m, d) => Math.min(m, d.drawdown), 0);
-  const yDomain: [number, number] = [min < 0 ? min * 1.15 : -1, 0];
+  const axis = useMemo(() => niceLinearAxis(min < 0 ? min * 1.15 : -1, 0, narrow ? 4 : 5), [min, narrow]);
+  const formatTick = (v: number) => `${toPersianDigits(formatDecimal(Number(v), { maxFractionDigits: axis.decimals }))}٪`;
   return (
     <div style={{ width: '100%', height }} dir="ltr">
       <ResponsiveContainer width="100%" height="100%">
@@ -500,20 +575,23 @@ export function DrawdownChart({
           <XAxis
             dataKey="date"
             tickFormatter={(v) => axisDateTick(String(v))}
-            tick={{ fontSize: 10.5, fill: CHART_COLORS.axis, fontFamily: 'Vazirmatn Variable' }}
+            tick={AXIS_FONT_X}
             axisLine={false}
             tickLine={false}
-            minTickGap={45}
+            minTickGap={narrow ? 56 : 45}
             tickMargin={8}
+            interval="preserveStartEnd"
           />
           <YAxis
             orientation="right"
-            width={50}
-            domain={yDomain}
-            tickFormatter={(v) => `${toPersianDigits(formatDecimal(Number(v), { maxFractionDigits: 1 }))}٪`}
-            tick={{ fontSize: 10.5, fill: CHART_COLORS.axis, fontFamily: 'Vazirmatn Variable' }}
+            width={54}
+            ticks={axis.ticks}
+            domain={axis.domain}
+            tickFormatter={formatTick}
+            tick={AXIS_FONT}
             axisLine={false}
             tickLine={false}
+            interval={0}
           />
           <ReferenceLine y={0} stroke="rgba(22,36,44,0.28)" strokeDasharray="4 4" />
           <Tooltip content={<PercentTooltip name="افت از سقف" />} cursor={{ stroke: 'rgba(22,36,44,0.18)', strokeDasharray: '3 3' }} />
@@ -569,6 +647,7 @@ function ExcessTooltip({ active, payload }: any) {
 
 export function ExcessReturnBarsChart({ data }: { data: ExcessReturnBar[] }) {
   const [hoverKey, setHoverKey] = useState<string | null>(null);
+  const narrow = useIsNarrow();
   if (data.length === 0) return null;
   const chartData = data.map((d) => ({
     ...d,
@@ -578,6 +657,9 @@ export function ExcessReturnBarsChart({ data }: { data: ExcessReturnBar[] }) {
   const height = Math.max(170, chartData.length * 36 + 28);
   const hasPos = chartData.some((d) => d.excessPct > 0);
   const hasNeg = chartData.some((d) => d.excessPct < 0);
+  const ext = extent(chartData.map((d) => d.excessPct));
+  const axis = niceLinearAxis(hasNeg ? Math.min(ext.min, 0) : 0, hasPos ? Math.max(ext.max, 0) : 0, narrow ? 4 : 5);
+  const formatTick = (v: number) => `${toPersianDigits(formatDecimal(Number(v), { maxFractionDigits: axis.decimals }))}٪`;
   return (
     <div style={{ width: '100%', height }} dir="ltr">
       <ResponsiveContainer width="100%" height="100%">
@@ -585,9 +667,11 @@ export function ExcessReturnBarsChart({ data }: { data: ExcessReturnBar[] }) {
           <CartesianGrid stroke={CHART_COLORS.grid} horizontal={false} />
           <XAxis
             type="number"
-            domain={[hasNeg ? 'auto' : 0, hasPos ? 'auto' : 0]}
-            tickFormatter={(v) => `${toPersianDigits(formatDecimal(Number(v), { maxFractionDigits: 1 }))}٪`}
-            tick={{ fontSize: 10.5, fill: CHART_COLORS.axis, fontFamily: 'Vazirmatn Variable' }}
+            ticks={axis.ticks}
+            domain={axis.domain}
+            interval={0}
+            tickFormatter={formatTick}
+            tick={AXIS_FONT}
             axisLine={false}
             tickLine={false}
           />
@@ -595,7 +679,7 @@ export function ExcessReturnBarsChart({ data }: { data: ExcessReturnBar[] }) {
             type="category"
             dataKey="label"
             reversed
-            width={140}
+            width={narrow ? 104 : 140}
             tick={{ fontSize: 10.5, fill: CHART_COLORS.inkSoft, fontFamily: 'Vazirmatn Variable' }}
             axisLine={false}
             tickLine={false}

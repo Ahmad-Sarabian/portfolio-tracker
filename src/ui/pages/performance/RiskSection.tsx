@@ -179,8 +179,8 @@ export function RiskSection({ unit, assetsById, concentration, drawdown, risk, r
         </div>
       </Card>
 
-      {/* خلاصهٔ ریسک */}
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      {/* خلاصهٔ ریسک: در موبایل ۲×۲ برای دیدن همهٔ شاخص‌ها با یک نگاه */}
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4">
         <MetricCard
           icon={<TrendingDown size={16} />}
           title="حداکثر افت سرمایه"
@@ -313,12 +313,12 @@ export function RiskSection({ unit, assetsById, concentration, drawdown, risk, r
             { label: 'بتا نسبت به شاخص', value: beta === null ? '—' : formatDecimal(beta, { maxFractionDigits: 2 }), hint: 'حساسیت به حرکت بازار' },
             { label: 'همبستگی با شاخص', value: risk.correlation === null ? '—' : formatDecimal(risk.correlation, { maxFractionDigits: 2 }), hint: 'بین −۱ و +۱' },
           ].map((it) => (
-            <div key={it.label} className="rounded-2xl border border-paper-line bg-paper-soft/70 px-2.5 py-2.5 sm:px-3">
-              <div className="flex items-start gap-1 text-[11px] leading-4 text-ink-500">
-                <span>{it.label}</span>
+            <div key={it.label} className="min-w-0 rounded-2xl border border-paper-line bg-paper-soft/70 px-2 py-2.5 sm:px-3">
+              <div className="flex items-start gap-1 text-[10.5px] leading-4 text-ink-500 sm:text-[11px]">
+                <span className="min-w-0">{it.label}</span>
                 <InfoHint text={it.hint} />
               </div>
-              <div className={cn('num mt-1 text-[15px] font-extrabold sm:text-[16px]', it.value === '—' ? 'text-ink-400' : 'text-ink-900')}>{it.value}</div>
+              <div className={cn('num mt-1 text-[14px] font-extrabold min-[380px]:text-[15px] sm:text-[16px]', it.value === '—' ? 'text-ink-400' : 'text-ink-900')}>{it.value}</div>
             </div>
           ))}
         </div>
@@ -338,9 +338,10 @@ export function RiskSection({ unit, assetsById, concentration, drawdown, risk, r
                 value: pct(risk.alphaVsMarket, { signed: true, maxFractionDigits: 2 }),
                 hint: 'بازده پرتفو − بتا × بازده شاخص کل در روزهای مشترک (بدون نرخ بدون ریسک)',
                 tone: risk.alphaVsMarket === null ? 'text-ink-400' : signToneClass(decToString(risk.alphaVsMarket)),
+                className: 'col-span-2 sm:col-span-1',
               },
             ].map((it) => (
-              <div key={it.label} className="rounded-2xl border border-paper-line bg-white/70 px-3 py-2.5">
+              <div key={it.label} className={cn('rounded-2xl border border-paper-line bg-white/70 px-3 py-2.5', it.className)}>
                 <div className="flex items-center gap-1 text-[11px] leading-4 text-ink-500">
                   <span>{it.label}</span>
                   <InfoHint text={it.hint} />

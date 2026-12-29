@@ -19,6 +19,88 @@ export function chartNumberToRial(value: number, unit: CurrencyUnit): number {
   return unit === 'IRT' ? value * 10 : value;
 }
 
+const NBSP = '\u00A0';
+
+/** گام «گرد» (۱، ۲، ۲٫۵، ۵ یا ۱۰ ضربدر توان ده) برای تیک‌های محور */
+function niceStep(raw: number): number {
+  if (!Number.isFinite(raw) || raw <= 0) return 1;
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const f = raw / mag;
+  const mult = f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10;
+  return mult * mag;
+}
+
+function decimalsForStep(step: number): number {
+  let decimals = 0;
+  while (decimals < 4 && Math.abs(step * Math.pow(10, decimals) - Math.round(step * Math.pow(10, decimals))) > 1e-6) decimals++;
+  return decimals;
+}
+
+export interface NiceLinearAxis {
+  domain: [number, number];
+  ticks: number[];
+  decimals: number;
+}
+
+/**
+ * محور خطی با گام‌های گرد و دامنهٔ متناسب؛ تیک‌ها همیشه متمایزند و با precision کافی قالب‌بندی می‌شوند
+ * تا برچسب‌های تکراری یا رند‌شدهٔ گمراه‌کننده ساخته نشود.
+ */
+export function niceLinearAxis(min: number, max: number, targetTicks = 4): NiceLinearAxis {
+  let lo = Math.min(min, max);
+  let hi = Math.max(min, max);
+  if (!Number.isFinite(lo) || !Number.isFinite(hi)) {
+    lo = 0;
+    hi = 1;
+  }
+  if (lo === hi) {
+    const pad = Math.abs(lo) > 0 ? Math.abs(lo) * 0.1 : 1;
+    lo -= pad;
+    hi += pad;
+  }
+  const step = niceStep((hi - lo) / Math.max(1, targetTicks));
+  const start = Math.floor(lo / step + 1e-9) * step;
+  const end = Math.ceil(hi / step - 1e-9) * step;
+  const count = Math.max(1, Math.round((end - start) / step));
+  const ticks: number[] = [];
+  for (let i = 0; i <= count; i++) ticks.push(Number((start + i * step).toPrecision(12)));
+  return { domain: [ticks[0], ticks[ticks.length - 1]], ticks, decimals: decimalsForStep(step) };
+}
+
+/** مقیاس نمایشی محور مبالغ (همت/میلیارد/میلیون/هزار) بر اساس بزرگ‌ترین مقدار مطلق */
+function pickAmountScale(maxAbs: number): { divisor: number; suffix: string } {
+  if (maxAbs >= 1_000_000_000_000) return { divisor: 1_000_000_000_000, suffix: 'همت' };
+  if (maxAbs >= 1_000_000_000) return { divisor: 1_000_000_000, suffix: 'میلیارد' };
+  if (maxAbs >= 1_000_000) return { divisor: 1_000_000, suffix: 'میلیون' };
+  if (maxAbs >= 1_000) return { divisor: 1_000, suffix: 'هزار' };
+  return { divisor: 1, suffix: '' };
+}
+
+export interface AmountAxis extends NiceLinearAxis {
+  format: (value: number) => string;
+}
+
+/**
+ * محور مبالغ برای نمودارها: گام و دقت را از گسترهٔ داده می‌گیرد (مثلاً «۴٫۹ میلیون» تا «۵٫۳ میلیون»)
+ * و بین عدد و واحد فاصلهٔ بدون شکست (NBSP) می‌گذارد تا برچسب‌ها روی موبایل دوخطی نشوند.
+ */
+export function buildAmountAxis(min: number, max: number, targetTicks = 4): AmountAxis {
+  const safeMin = Number.isFinite(min) ? min : 0;
+  const safeMax = Number.isFinite(max) ? max : 0;
+  const { divisor, suffix } = pickAmountScale(Math.max(Math.abs(safeMin), Math.abs(safeMax)));
+  const scaled = niceLinearAxis(safeMin / divisor, safeMax / divisor, targetTicks);
+  const ticks = scaled.ticks.map((t) => Number((t * divisor).toPrecision(12)));
+  const format = (value: number) => {
+    const v = value / divisor;
+    if (suffix && Math.abs(v) < 1e-9) return formatDecimal(0, { maxFractionDigits: 0 });
+    const sign = v < 0 ? '−' : '';
+    // دقت ثابت برای همهٔ تیک‌ها تا برچسب‌ها هم‌شکل بمانند (مثلاً «۵٫۰۰» در کنار «۵٫۰۵»)
+    const body = formatDecimal(Math.abs(v), { maxFractionDigits: scaled.decimals, minFractionDigits: scaled.decimals });
+    return suffix ? `${sign}${body}${NBSP}${suffix}` : `${sign}${body}`;
+  };
+  return { domain: [ticks[0], ticks[ticks.length - 1]], ticks, decimals: scaled.decimals, format };
+}
+
 /** برچسب فشردهٔ محور مبالغ (به واحد نمایش) */
 export function axisAmountTick(value: number, unit: CurrencyUnit): string {
   const abs = Math.abs(value);

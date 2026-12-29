@@ -298,15 +298,42 @@ export function PerformancePage({ model }: { model: PortfolioModel }) {
         </Notice>
       ) : null}
 
-      {/* زبانه‌های تحلیل عملکرد */}
-      <div className="no-scrollbar -mx-1 overflow-x-auto px-1">
+      {/* زبانه‌های تحلیل عملکرد: در موبایل سه‌ستونهٔ تمام‌عرض (بدون اسکرول افقی) */}
+      <div className="sm:overflow-visible">
         <SegmentedControl<PerformanceTab>
           ariaLabel="بخش‌های تحلیل عملکرد"
-          className="w-full min-w-max sm:w-auto"
+          className="w-full sm:w-auto"
           options={[
-            { value: 'overview', label: <span className="inline-flex items-center gap-1.5"><TrendingUp size={14} /> بازده و مقایسه</span> },
-            { value: 'risk', label: <span className="inline-flex items-center gap-1.5"><Shield size={14} /> ریسک پرتفو</span> },
-            { value: 'trades', label: <span className="inline-flex items-center gap-1.5"><ArrowLeftRight size={14} /> کیفیت معاملات</span> },
+            {
+              value: 'overview',
+              label: (
+                <span className="inline-flex items-center gap-1 sm:gap-1.5">
+                  <TrendingUp size={14} className="hidden min-[380px]:block" />
+                  <span className="sm:hidden">بازده</span>
+                  <span className="hidden sm:inline">بازده و مقایسه</span>
+                </span>
+              ),
+            },
+            {
+              value: 'risk',
+              label: (
+                <span className="inline-flex items-center gap-1 sm:gap-1.5">
+                  <Shield size={14} className="hidden min-[380px]:block" />
+                  <span className="sm:hidden">ریسک</span>
+                  <span className="hidden sm:inline">ریسک پرتفو</span>
+                </span>
+              ),
+            },
+            {
+              value: 'trades',
+              label: (
+                <span className="inline-flex items-center gap-1 sm:gap-1.5">
+                  <ArrowLeftRight size={14} className="hidden min-[380px]:block" />
+                  <span className="sm:hidden">معاملات</span>
+                  <span className="hidden sm:inline">کیفیت معاملات</span>
+                </span>
+              ),
+            },
           ]}
           value={tab}
           onChange={setTab}
@@ -333,24 +360,22 @@ export function PerformancePage({ model }: { model: PortfolioModel }) {
       ) : (
         <>
           {/* بازهٔ زمانی */}
-          <Card className="flex flex-wrap items-center justify-between gap-3 p-3.5">
-            <div className="flex items-center gap-2 text-[12.5px] text-ink-500">
-              <CalendarRange size={16} className="text-brass-600" />
-              بازهٔ تحلیل:
-              <span className="num font-semibold text-ink-800">
+          <Card className="flex flex-wrap items-center justify-between gap-3 p-3.5 sm:p-4">
+            <div className="flex w-full items-center gap-2 text-[12px] text-ink-500 sm:w-auto sm:text-[12.5px]">
+              <CalendarRange size={16} className="shrink-0 text-brass-600" />
+              <span className="shrink-0">بازهٔ تحلیل:</span>
+              <span className="num font-semibold leading-5 text-ink-800">
                 {rangeStart ? `${formatJalaliLong(rangeStart, { withYear: false })} تا ${formatJalaliLong(endDate)}` : `از ابتدا (${formatJalaliLong(firstSnap?.date)}) تا ${formatJalaliLong(endDate)}`}
               </span>
             </div>
-            <div className="no-scrollbar -mx-1 w-full overflow-x-auto px-1 sm:w-auto">
-              <SegmentedControl<RangeKey>
-                ariaLabel="بازهٔ زمانی"
-                size="sm"
-                className="min-w-max"
-                options={RANGE_KEYS.map((k) => ({ value: k, label: RANGE_LABELS[k] }))}
-                value={range}
-                onChange={setRange}
-              />
-            </div>
+            <SegmentedControl<RangeKey>
+              ariaLabel="بازهٔ زمانی"
+              size="sm"
+              className="grid w-full grid-cols-3 gap-0.5 sm:inline-flex sm:w-auto"
+              options={RANGE_KEYS.map((k) => ({ value: k, label: RANGE_LABELS[k] }))}
+              value={range}
+              onChange={setRange}
+            />
           </Card>
 
           {tab === 'risk' ? (
@@ -367,16 +392,16 @@ export function PerformancePage({ model }: { model: PortfolioModel }) {
             <>
           {/* کارت‌های بازده */}
           <div className="grid gap-3 lg:grid-cols-2">
-            <Card className="relative overflow-hidden p-5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-[13px] font-bold text-ink-800">
-                  <Gauge size={17} className="text-gain" />
-                  بازده وزنی زمانی (TWR)
+            <Card className="relative overflow-hidden p-4 sm:p-5">
+              <div className="flex flex-wrap items-start gap-x-2 gap-y-1.5">
+                <div className="flex min-w-0 flex-1 items-center gap-1.5 text-[12.5px] font-bold leading-5 text-ink-800 sm:gap-2 sm:text-[13px]">
+                  <Gauge size={16} className="shrink-0 text-gain sm:h-[17px] sm:w-[17px]" />
+                  <span className="min-w-0">بازده وزنی زمانی (TWR)</span>
                   <InfoHint text="TWR بازده پرتفوی را مستقل از زمان و مبلغ واریز و برداشت سرمایه می‌سنجد. جریان‌های نقدی خارجی (واریز/برداشت) در ابتدای روز فرض و از بازده همان روز مستثنا می‌شوند." />
                 </div>
                 <Badge tone="outline">بازهٔ انتخابی</Badge>
               </div>
-              <div className={cn('num mt-2 text-[30px] font-extrabold leading-tight', metrics.rangeTwr !== null ? signToneClass(decToString(metrics.rangeTwr)) : 'text-ink-400')}>
+              <div className={cn('num mt-2 text-[26px] font-extrabold leading-tight sm:text-[30px]', metrics.rangeTwr !== null ? signToneClass(decToString(metrics.rangeTwr)) : 'text-ink-400')}>
                 {metrics.rangeTwr !== null ? formatPercent(metrics.rangeTwr, { signed: true }) : '—'}
               </div>
               <div className="mt-1.5 flex flex-wrap gap-x-5 gap-y-1 text-[12px] text-ink-500">
@@ -401,18 +426,18 @@ export function PerformancePage({ model }: { model: PortfolioModel }) {
               ) : null}
             </Card>
 
-            <Card className="relative overflow-hidden p-5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-[13px] font-bold text-ink-800">
-                  <TrendingUp size={17} className="text-brass-600" />
-                  بازده وزنی پول (MWR / XIRR)
+            <Card className="relative overflow-hidden p-4 sm:p-5">
+              <div className="flex flex-wrap items-start gap-x-2 gap-y-1.5">
+                <div className="flex min-w-0 flex-1 items-center gap-1.5 text-[12.5px] font-bold leading-5 text-ink-800 sm:gap-2 sm:text-[13px]">
+                  <TrendingUp size={16} className="shrink-0 text-brass-600 sm:h-[17px] sm:w-[17px]" />
+                  <span className="min-w-0">بازده وزنی پول (MWR / XIRR)</span>
                   <InfoHint text="XIRR بازده واقعی تجربه‌شدهٔ سرمایه‌گذار را با توجه به زمان و مبلغ جریان‌های نقدی خارجی (واریز و برداشت) و ارزش جاری پرتفوی محاسبه می‌کند. خرید و فروش و سود نقدی جریان خارجی نیستند." />
                 </div>
                 <Badge tone="outline">نرخ سالانه</Badge>
               </div>
               {xirr.status === 'ok' && xirr.rate ? (
                 <>
-                  <div className={cn('num mt-2 text-[30px] font-extrabold leading-tight', signToneClass(decToString(xirr.rate)))}>{formatPercent(xirr.rate, { signed: true })}</div>
+                  <div className={cn('num mt-2 text-[26px] font-extrabold leading-tight sm:text-[30px]', signToneClass(decToString(xirr.rate)))}>{formatPercent(xirr.rate, { signed: true })}</div>
                   <div className="mt-1.5 flex flex-wrap gap-x-5 gap-y-1 text-[12px] text-ink-500">
                     <span>
                       سود و زیان کل: <span className={cn('num font-semibold', signToneClass(decToString(v.totalPnL)))}>{formatMoney(decToString(v.totalPnL), unit, { signed: true, withUnit: true })}</span>
@@ -514,7 +539,7 @@ export function PerformancePage({ model }: { model: PortfolioModel }) {
               {comparison.series.length >= 2 ? (
                 <>
                   <ComparisonChart series={comparison.series} height={290} />
-                  <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-3">
+                  <div className="mt-3 grid grid-cols-1 gap-x-4 gap-y-1.5 min-[420px]:grid-cols-2 sm:grid-cols-3">
                     {comparison.series.map((s) => {
                       const last = s.points[s.points.length - 1];
                       const ret = last ? last.value / 100 - 1 : null;
@@ -561,39 +586,82 @@ export function PerformancePage({ model }: { model: PortfolioModel }) {
               tableRows.length === 0 ? (
                 <p className="text-[12.5px] text-ink-500">در این بازه Snapshotی ثبت نشده است.</p>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[760px] border-collapse text-right text-[12.5px]">
-                    <thead>
-                      <tr className="border-b border-paper-line text-[11.5px] text-ink-500">
-                        <th className="px-3 py-2 font-semibold">تاریخ</th>
-                        <th className="px-3 py-2 font-semibold">ارزش کل ({unitLabel})</th>
-                        <th className="px-3 py-2 font-semibold">نقد</th>
-                        <th className="px-3 py-2 font-semibold">تحقق‌نیافته</th>
-                        <th className="px-3 py-2 font-semibold">تحقق‌یافته</th>
-                        <th className="px-3 py-2 font-semibold">سود نقدی</th>
-                        <th className="px-3 py-2 font-semibold">سود کل</th>
-                        <th className="px-3 py-2 font-semibold">TWR تجمعی</th>
-                        <th className="px-3 py-2 font-semibold">وضعیت</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-paper-line/60">
-                      {tableRows.map((s) => (
-                        <tr key={s.id} className="num">
-                          <td className="whitespace-nowrap px-3 py-2 font-semibold text-ink-800">{formatJalaliNumeric(s.date)}</td>
-                          <td className="px-3 py-2 font-bold text-ink-900">{formatMoney(s.totalPortfolioValue, unit)}</td>
-                          <td className="px-3 py-2 text-ink-700">{formatMoney(s.cashBalance, unit)}</td>
-                          <td className={cn('px-3 py-2', signToneClass(s.unrealizedPnL))}>{formatMoney(s.unrealizedPnL, unit, { signed: true })}</td>
-                          <td className={cn('px-3 py-2', signToneClass(s.realizedPnL))}>{formatMoney(s.realizedPnL, unit, { signed: true })}</td>
-                          <td className="px-3 py-2 text-ink-700">{formatMoney(s.dividendsReceived, unit)}</td>
-                          <td className={cn('px-3 py-2 font-semibold', signToneClass(s.totalPnL))}>{formatMoney(s.totalPnL, unit, { signed: true })}</td>
-                          <td className={cn('px-3 py-2', s.twr ? signToneClass(s.twr) : 'text-ink-400')}>{s.twr ? formatPercent(s.twr, { signed: true }) : '—'}</td>
-                          <td className="px-3 py-2">{s.isPartial ? <Badge tone="warn">ناقص</Badge> : <Badge tone="gain">کامل</Badge>}</td>
+                <>
+                  {/* موبایل: کارت هر روز به‌جای جدول ۹ ستونه با اسکرول افقی */}
+                  <ul className="divide-y divide-paper-line/70 sm:hidden">
+                    {tableRows.map((s) => (
+                      <li key={s.id} className="py-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="num text-[12.5px] font-bold text-ink-800">{formatJalaliLong(s.date, { withWeekday: false, withYear: false })}</span>
+                          {s.isPartial ? <Badge tone="warn">ناقص</Badge> : <Badge tone="gain">کامل</Badge>}
+                        </div>
+                        <div className="mt-1.5 flex items-baseline justify-between gap-2">
+                          <span className="text-[11px] text-ink-500">ارزش کل</span>
+                          <span className="num text-[14px] font-extrabold text-ink-900">{formatMoney(s.totalPortfolioValue, unit)}</span>
+                        </div>
+                        <dl className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
+                          <div className="rounded-xl bg-paper-soft/70 px-2.5 py-1.5">
+                            <dt className="text-ink-500">نقد</dt>
+                            <dd className="num mt-0.5 font-bold text-ink-800">{formatMoney(s.cashBalance, unit)}</dd>
+                          </div>
+                          <div className="rounded-xl bg-paper-soft/70 px-2.5 py-1.5">
+                            <dt className="text-ink-500">سود کل</dt>
+                            <dd className={cn('num mt-0.5 font-bold', signToneClass(s.totalPnL))}>{formatMoney(s.totalPnL, unit, { signed: true })}</dd>
+                          </div>
+                          <div className="rounded-xl bg-paper-soft/70 px-2.5 py-1.5">
+                            <dt className="text-ink-500">TWR تجمعی</dt>
+                            <dd className={cn('num mt-0.5 font-bold', s.twr ? signToneClass(s.twr) : 'text-ink-400')}>{s.twr ? formatPercent(s.twr, { signed: true }) : '—'}</dd>
+                          </div>
+                          <div className="rounded-xl bg-paper-soft/70 px-2.5 py-1.5">
+                            <dt className="text-ink-500">تحقق‌نیافته</dt>
+                            <dd className={cn('num mt-0.5 font-semibold', signToneClass(s.unrealizedPnL))}>{formatMoney(s.unrealizedPnL, unit, { signed: true })}</dd>
+                          </div>
+                          <div className="rounded-xl bg-paper-soft/70 px-2.5 py-1.5">
+                            <dt className="text-ink-500">تحقق‌یافته</dt>
+                            <dd className={cn('num mt-0.5 font-semibold', signToneClass(s.realizedPnL))}>{formatMoney(s.realizedPnL, unit, { signed: true })}</dd>
+                          </div>
+                          <div className="rounded-xl bg-paper-soft/70 px-2.5 py-1.5">
+                            <dt className="text-ink-500">سود نقدی</dt>
+                            <dd className="num mt-0.5 font-semibold text-ink-700">{formatMoney(s.dividendsReceived, unit)}</dd>
+                          </div>
+                        </dl>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="hidden overflow-x-auto sm:block">
+                    <table className="w-full min-w-[760px] border-collapse text-right text-[12.5px]">
+                      <thead>
+                        <tr className="border-b border-paper-line text-[11.5px] text-ink-500">
+                          <th className="px-3 py-2 font-semibold">تاریخ</th>
+                          <th className="px-3 py-2 font-semibold">ارزش کل ({unitLabel})</th>
+                          <th className="px-3 py-2 font-semibold">نقد</th>
+                          <th className="px-3 py-2 font-semibold">تحقق‌نیافته</th>
+                          <th className="px-3 py-2 font-semibold">تحقق‌یافته</th>
+                          <th className="px-3 py-2 font-semibold">سود نقدی</th>
+                          <th className="px-3 py-2 font-semibold">سود کل</th>
+                          <th className="px-3 py-2 font-semibold">TWR تجمعی</th>
+                          <th className="px-3 py-2 font-semibold">وضعیت</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody className="divide-y divide-paper-line/60">
+                        {tableRows.map((s) => (
+                          <tr key={s.id} className="num">
+                            <td className="whitespace-nowrap px-3 py-2 font-semibold text-ink-800">{formatJalaliNumeric(s.date)}</td>
+                            <td className="px-3 py-2 font-bold text-ink-900">{formatMoney(s.totalPortfolioValue, unit)}</td>
+                            <td className="px-3 py-2 text-ink-700">{formatMoney(s.cashBalance, unit)}</td>
+                            <td className={cn('px-3 py-2', signToneClass(s.unrealizedPnL))}>{formatMoney(s.unrealizedPnL, unit, { signed: true })}</td>
+                            <td className={cn('px-3 py-2', signToneClass(s.realizedPnL))}>{formatMoney(s.realizedPnL, unit, { signed: true })}</td>
+                            <td className="px-3 py-2 text-ink-700">{formatMoney(s.dividendsReceived, unit)}</td>
+                            <td className={cn('px-3 py-2 font-semibold', signToneClass(s.totalPnL))}>{formatMoney(s.totalPnL, unit, { signed: true })}</td>
+                            <td className={cn('px-3 py-2', s.twr ? signToneClass(s.twr) : 'text-ink-400')}>{s.twr ? formatPercent(s.twr, { signed: true }) : '—'}</td>
+                            <td className="px-3 py-2">{s.isPartial ? <Badge tone="warn">ناقص</Badge> : <Badge tone="gain">کامل</Badge>}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                   {rangeSnapshots.length > 60 ? <p className="mt-2 text-[11px] text-ink-400">فقط ۶۰ روز آخر بازه نمایش داده شده است (از {formatQuantity(String(rangeSnapshots.length))} روز).</p> : null}
-                </div>
+                </>
               )
             ) : (
               <p className="text-[12px] leading-6 text-ink-500">

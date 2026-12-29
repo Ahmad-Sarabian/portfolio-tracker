@@ -26,17 +26,17 @@ export function MetricCard({
   className?: string;
 }) {
   return (
-    <Card className={cn('flex flex-col p-4', className)}>
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-1.5 text-[12.5px] font-bold leading-5 text-ink-800">
+    <Card className={cn('flex min-w-0 flex-col p-3 sm:p-4', className)}>
+      <div className="flex flex-wrap items-start gap-x-2 gap-y-1">
+        <div className="flex min-w-0 flex-1 basis-[7.5rem] items-center gap-1.5 text-[12px] font-bold leading-5 text-ink-800 sm:text-[12.5px]">
           {icon ? <span className="shrink-0 text-brass-600">{icon}</span> : null}
-          <span>{title}</span>
+          <span className="min-w-0">{title}</span>
           {hint ? <InfoHint text={hint} /> : null}
         </div>
         {badge ? <span className="shrink-0">{badge}</span> : null}
       </div>
-      <div className={cn('num mt-2 text-[24px] font-extrabold leading-tight', valueTone ?? 'text-ink-900')}>{value}</div>
-      {sub ? <div className="mt-1.5 text-[11.5px] leading-5 text-ink-500">{sub}</div> : null}
+      <div className={cn('num mt-1.5 text-[20px] font-extrabold leading-tight sm:mt-2 sm:text-[24px]', valueTone ?? 'text-ink-900')}>{value}</div>
+      {sub ? <div className="mt-1.5 text-[11px] leading-5 text-ink-500 sm:text-[11.5px]">{sub}</div> : null}
     </Card>
   );
 }

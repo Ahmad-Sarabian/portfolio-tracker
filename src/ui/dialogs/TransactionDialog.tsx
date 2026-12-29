@@ -210,7 +210,7 @@ export function TransactionDialog({
           </div>
         </Field>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 min-[440px]:grid-cols-2">
           <Field label="تاریخ معامله (شمسی)" hint="حداکثر تا امروز">
             <JalaliDatePicker value={date} onChange={setDate} maxDate={model.today} />
           </Field>
@@ -219,7 +219,7 @@ export function TransactionDialog({
           </Field>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 min-[440px]:grid-cols-2">
           <Field label={`قیمت هر واحد (${unitLabel})`} hint="قیمت معامله‌شده به ازای یک سهم/واحد">
             <TextInput numeric value={priceText} onChange={(e) => setPriceText(e.target.value)} placeholder="مثلاً ۵۰٬۰۰۰" />
           </Field>
